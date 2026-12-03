@@ -6,19 +6,26 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\MobileSignInController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BackupController;
+use App\Http\Controllers\BankDetailsController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\CredentialsController;
+use App\Http\Controllers\CurrencyController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoiceSettingsController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\PackageController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PrivacyPolicyController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SheetAttachmentController;
 use App\Http\Controllers\SheetCommentController;
 use App\Http\Controllers\SheetController;
+use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\TaxController;
 use App\Http\Controllers\TermsConditionController;
 use App\Http\Controllers\ThemeColorPaletteController;
@@ -38,6 +45,8 @@ Route::get('/health', function () {
 Route::post('/register', RegisterController::class)
     ->middleware('throttle:5,1')
     ->name('register');
+
+Route::post('/register/web', RegisterController::class)->name('register.web');
 
 Route::post('/register/verify/{pending}', [RegisterController::class, 'verify'])
     ->middleware(['signed:relative', 'throttle:6,1,signup-verification'])
@@ -90,7 +99,7 @@ Route::post('/auth/google/code', [GoogleAuthController::class, 'code'])
 // Facebook Authentication
 Route::post('/auth/facebook', FacebookAuthController::class)
     ->middleware('throttle:10,1,facebook-login');
-    
+
 Route::post('/auth/mobile/start', [MobileSignInController::class, 'start'])
     ->middleware('throttle:10,1,mobile-sign-in-start');
 Route::post('/auth/mobile/authorize', [MobileSignInController::class, 'authorize'])
@@ -167,9 +176,9 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':invoices'])->grou
     Route::get('/invoices', [InvoiceController::class, 'index']);
     Route::get('/invoices/next-number', [InvoiceController::class, 'nextNumber']);
     Route::post('/invoices', [InvoiceController::class, 'store']);
-    Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice');
     Route::put('/invoices/{invoice}', [InvoiceController::class, 'update'])->whereNumber('invoice');
 });
+Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->middleware('auth:sanctum');
 Route::get('/invoices/{invoice}/logo', [InvoiceController::class, 'logo'])
     ->whereNumber('invoice')->middleware(['signed', 'throttle:120,1'])->name('invoices.logo');
 
@@ -210,6 +219,7 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':sheets'])->group(
 
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':packages'])->group(function () {
     Route::get('/packages/categories', [PackageController::class, 'categories']);
+    Route::get('/packages/options/products', [PackageController::class, 'products']);
     Route::get('/packages/options/taxes', [PackageController::class, 'taxes']);
     Route::get('/packages', [PackageController::class, 'index']);
     Route::post('/packages', [PackageController::class, 'store']);
@@ -225,6 +235,7 @@ Route::get('/external/packages/{package}', [PackageController::class, 'external'
 
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':products'])->group(function () {
     Route::get('/products/categories', [ProductController::class, 'categories']);
+    Route::get('/products/options/products', [ProductController::class, 'products']);
     Route::get('/products/options/taxes', [ProductController::class, 'taxes']);
     Route::get('/products', [ProductController::class, 'index']);
     Route::post('/products', [ProductController::class, 'store']);
@@ -237,6 +248,28 @@ Route::get('/products/{product}/images/{image}', [ProductController::class, 'ima
     ->middleware(['signed', 'throttle:120,1'])->name('products.image');
 Route::get('/external/products/{product}', [ProductController::class, 'external'])
     ->where('product', '[a-z0-9-]+')->middleware('throttle:120,1');
+
+Route::middleware(['auth:sanctum', 'throttle:30,1'])->prefix('checkout')->group(function () {
+    Route::get('/bank-details', [BankDetailsController::class, 'checkout']);
+    Route::post('/remove', [CheckoutController::class, 'remove']);
+    Route::post('/draft', [CheckoutController::class, 'draft']);
+    Route::post('/quote', [CheckoutController::class, 'quote']);
+    Route::post('/', [CheckoutController::class, 'store']);
+});
+
+Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':promotion'])->prefix('promotions')->group(function () {
+    Route::get('/', [PromotionController::class, 'index']);
+    Route::get('/options/{catalog}', [PromotionController::class, 'options'])->whereIn('catalog', ['packages', 'products']);
+    Route::post('/', [PromotionController::class, 'store']);
+    Route::put('/{promotion}', [PromotionController::class, 'update'])->whereNumber('promotion');
+});
+
+Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':currencies'])->group(function () {
+    Route::get('/currencies', [CurrencyController::class, 'index']);
+    Route::post('/currencies', [CurrencyController::class, 'store']);
+    Route::patch('/currencies/{currency}', [CurrencyController::class, 'update'])->whereNumber('currency');
+    Route::delete('/currencies/{currency}', [CurrencyController::class, 'destroy'])->whereNumber('currency');
+});
 
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':taxes'])->group(function () {
     Route::get('/taxes', [TaxController::class, 'index']);
@@ -259,3 +292,27 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':marketplace'])->p
 Route::get('/external/marketplace', [MarketplaceController::class, 'publicIndex'])->middleware('throttle:120,1');
 Route::get('/marketplace/banners/{banner}/images/{slide}', [MarketplaceController::class, 'image'])
     ->whereNumber('banner')->whereIn('slide', ['0', '1', '2'])->middleware(['signed', 'throttle:120,1'])->name('marketplace.image');
+
+Route::middleware(['auth:sanctum', 'throttle:120,1'])->prefix('subscriptions')->group(function () {
+    Route::get('/', [SubscriptionController::class, 'index']);
+    Route::get('/{subscription}', [SubscriptionController::class, 'show'])->whereNumber('subscription');
+    Route::post('/{subscription}/payment-invoice', [SubscriptionController::class, 'paymentInvoice'])->whereNumber('subscription');
+    Route::post('/{subscription}/support', [SubscriptionController::class, 'support'])->whereNumber('subscription')->middleware('throttle:5,1');
+    Route::get('/{subscription}/cart', [SubscriptionController::class, 'cart'])->whereNumber('subscription');
+    Route::patch('/{subscription}', [SubscriptionController::class, 'update'])->whereNumber('subscription');
+});
+
+Route::post('/backup/export', [BackupController::class, 'export'])
+    ->middleware(['auth:sanctum', EnsureModuleAccess::class.':backup', 'throttle:3,1']);
+
+Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':bank-details'])->group(function () {
+    Route::get('/bank-details', [BankDetailsController::class, 'show']);
+    Route::put('/bank-details', [BankDetailsController::class, 'update']);
+});
+
+Route::post('/payments', [PaymentController::class, 'store'])->middleware(['auth:sanctum', 'throttle:30,1']);
+
+Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
+    Route::get('/payments', [PaymentController::class, 'index']);
+    Route::get('/payments/{payment}', [PaymentController::class, 'show'])->whereNumber('payment');
+});

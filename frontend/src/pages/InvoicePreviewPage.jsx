@@ -5,7 +5,7 @@ import InvoicePreviewLayer from '../components/InvoicePreviewLayer';
 export default function InvoicePreviewPage() {
   return (
     <MasterLayout>
-      <ModulePageHeader title="Invoice Details" />
+      <ModulePageHeader title="Invoice Preview" />
       <InvoicePreviewLayer />
     </MasterLayout>
   );

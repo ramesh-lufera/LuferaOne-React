@@ -1,0 +1,14 @@
+@font-face {
+  font-family: "Backup Font Awesome Solid";
+  src: url('/assets/webfonts/fa-solid-900.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 900;
+  font-display: block;
+}
+.backup-export-icon {
+  font-family: "Backup Font Awesome Solid";
+  font-style: normal;
+  font-weight: 900;
+  line-height: 1;
+}
+.backup-export-icon::before { content: "\f019"; }

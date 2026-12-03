@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'payment-history' => ['label' => 'Payment History', 'paths' => ['/payment-history', '/payment-details']],
+    'bank-details' => ['label' => 'Bank Details', 'paths' => ['/bank-details']],
+    'backup' => ['label' => 'Backup', 'paths' => ['/backup']],
+    'subscriptions' => ['label' => 'Subscriptions', 'paths' => ['/subscriptions']],
     'taxes' => ['label' => 'Taxes', 'paths' => ['/taxes']],
     'products' => ['label' => 'Products', 'paths' => ['/products', '/products/new', '/product-edit']],
     'packages' => ['label' => 'Packages', 'paths' => ['/packages', '/packages/new', '/package-edit']],

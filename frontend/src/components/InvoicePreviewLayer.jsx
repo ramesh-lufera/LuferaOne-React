@@ -1,113 +1,76 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Icon } from '@iconify/react/dist/iconify.js';
 import { api } from '../services/api';
-import ModuleTable from './ModuleTable';
-const columns = [
-  { label: 'S.L', width: 60 },
-  { label: 'Item', width: 280 },
-  { label: 'Qty', width: 100 },
-  { label: 'Units', width: 100 },
-  { label: 'Unit Price', width: 140 },
-  { label: 'Total', width: 150 },
-];
+import RecordPaymentModal from './RecordPaymentModal';
+import amountInWords from '../helper/amountInWords';
+import './InvoicePreviewLayer.css';
+
+const money = (cents) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(cents || 0) / 100);
+const formatDate = (value) => /^\d{4}-\d{2}-\d{2}/.test(value || '') ? value.slice(0, 10).split('-').reverse().join('/') : '—';
+
 export default function InvoicePreviewLayer() {
   const [params] = useSearchParams();
   const id = params.get('id');
   const [invoice, setInvoice] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [notice, setNotice] = useState('');
   useEffect(() => {
-    if (!/^[1-9][0-9]*$/.test(id || '')) {
-      setError('Select an invoice from the Invoice List.');
-      return;
-    }
+    setInvoice(null);
+    setPaymentOpen(false);
+    if (!/^[1-9][0-9]*$/.test(id || '')) { setError('Select an invoice from the Invoice List.'); return; }
     const controller = new AbortController();
     setError('');
-    setInvoice(null);
-    api(`/invoices/${id}`, { signal: controller.signal })
-      .then(({ invoice }) => {
-        if (!controller.signal.aborted) setInvoice(invoice);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setError(error.message);
-      });
+    api(`/invoices/${id}`, { signal: controller.signal }).then(({ invoice }) => {
+      if (!controller.signal.aborted) setInvoice(invoice);
+    }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
   }, [id, attempt]);
-  if (error)
-    return (
-      <div className="alert alert-danger" role="alert">
-        {error} <Link to="/invoice-list">Invoice List</Link>{' '}
-        <button
-          type="button"
-          className="btn btn-sm btn-outline-danger"
-          onClick={() => setAttempt(attempt + 1)}
-        >
-          Try again
-        </button>
-      </div>
-    );
-  if (!invoice)
-    return (
-      <p role="status" className="p-24">
-        Loading invoice...
-      </p>
-    );
-  return (
-    <div className="card">
-      <div className="card-header d-flex justify-content-end">
-        <Link className="btn btn-primary" to={`/invoice-edit?id=${invoice.id}`}>
-          Edit Invoice
-        </Link>
-      </div>
-      <div className="card-body p-24">
-        <div className="d-flex flex-wrap justify-content-between gap-3 border-bottom pb-24 mb-24">
-          <div>
-            <h6 className="text-break">{invoice.invoice_number}</h6>
-            <p className="mb-8">Date Issued {invoice.issued_on}</p>
-            {invoice.due_on && (
-              <p className="mb-0">Date Due {invoice.due_on}</p>
-            )}
-          </div>
-          {invoice.logo_url && (
-            <img
-              src={invoice.logo_url}
-              alt="Invoice logo"
-              style={{ maxWidth: 220, maxHeight: 110, objectFit: 'contain' }}
-            />
-          )}
-        </div>
-        <div className="mb-24">
-          <h6 className="text-md">Invoice To</h6>
-          <div className="fw-semibold">{invoice.customer_name}</div>
-          <p className="mb-0 text-break" style={{ whiteSpace: 'pre-wrap' }}>
-            {invoice.customer_address}
-          </p>
-          <p className="mb-0 text-break">{invoice.customer_email}</p>
-          <p className="mb-0">{invoice.customer_phone}</p>
-        </div>
-        <ModuleTable columns={columns}>
-          {invoice.items.map((item, index) => (
-            <tr key={index}>
-              <td>{index + 1}</td>
-              <td className="text-break" style={{ whiteSpace: 'normal' }}>
-                {item.description}
-              </td>
-              <td>{item.quantity}</td>
-              <td>{item.unit}</td>
-              <td>{item.unit_price}</td>
-              <td>{(item.line_total_cents / 100).toFixed(2)}</td>
-            </tr>
-          ))}
-        </ModuleTable>
-        <p className="fw-semibold text-end mt-24">
-          Total {(invoice.total_cents / 100).toFixed(2)}
-        </p>
-        {invoice.notes && (
-          <p className="text-break" style={{ whiteSpace: 'pre-wrap' }}>
-            {invoice.notes}
-          </p>
-        )}
-      </div>
+  function paymentSaved(result) {
+    setInvoice((current) => {
+      const paid = Number(current.paid_cents || 0) + Math.round(Number(result.payment.amount) * 100);
+      const balance = Math.max(0, Number(current.total_cents) - paid);
+      return { ...current, paid_cents: paid, balance_cents: balance, status: balance === 0 ? 'Paid' : 'Partially paid' };
+    });
+    setNotice(result.message);
+  }
+  function printInvoice(asPdf = false) {
+    if (asPdf) setNotice('Choose Save as PDF in the print dialog to download this invoice.');
+    window.print();
+  }
+  if (error) return <div className="alert alert-danger" role="alert">{error} <Link to="/invoice-list">Invoice List</Link> <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setAttempt((value) => value + 1)}>Try again</button></div>;
+  if (!invoice) return <p role="status" className="p-24">Loading invoice...</p>;
+  const company = invoice.company || {};
+  const address = [company.address, company.city, company.state, company.zip_code, company.country].filter(Boolean).join(', ');
+  const paid = Number(invoice.paid_cents || 0);
+  const balance = invoice.balance_cents ?? Math.max(0, invoice.total_cents - paid);
+  return <div className="card invoice-preview-page">
+    <div className="invoice-preview-toolbar">
+      {invoice.can_edit && <Link className="btn btn-primary invoice-tool invoice-tool-edit" to={`/invoice-edit?id=${invoice.id}`}><Icon icon="lucide:edit" aria-hidden="true" />Edit Invoice</Link>}
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-payment" disabled={!invoice.can_record_payment} onClick={() => setPaymentOpen(true)}><Icon icon="lucide:clipboard" aria-hidden="true" />Record Payment</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-send" disabled title="Email sending is not connected yet"><Icon icon="lucide:send" aria-hidden="true" />Send Invoice</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-print" onClick={() => printInvoice()}><Icon icon="lucide:printer" aria-hidden="true" />Print</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-pdf" title="Save as PDF using your browser's print dialog" onClick={() => printInvoice(true)}><Icon icon="lucide:file-down" aria-hidden="true" />Download PDF</button>
     </div>
-  );
+    {notice && <div role="status" className="alert alert-success m-24 invoice-preview-notice">{notice}</div>}
+    <div className="invoice-preview-content"><article className="invoice-preview-paper" aria-label={`Invoice ${invoice.invoice_number}`}>
+      <header className="invoice-paper-header">
+        <div className="invoice-paper-logo">{invoice.company_logo_url ? <img src={invoice.company_logo_url} alt="Company logo" /> : <strong>{company.full_name || 'Invoice'}</strong>}</div>
+        <div className="invoice-company"><h2>{company.full_name || 'Company details not configured'}</h2>{address && <p>{address}</p>}{company.phone_number && <p>{company.phone_country_code} {company.phone_number}</p>}{company.website && <p>{company.website}</p>}{company.gstin && <p>GSTIN: {company.gstin}</p>}</div>
+      </header>
+      <div className="invoice-paper-heading"><span>{Number(balance) === 0 ? 'Tax Invoice' : 'Proforma Invoice'}</span></div>
+      <div className="invoice-parties">
+        <div className="invoice-bill-to"><p>Bill To:</p><strong>{invoice.customer_name}</strong><p className="invoice-address">{invoice.customer_address}</p>{invoice.customer_email && <p>{invoice.customer_email}</p>}{invoice.customer_phone && <p>{invoice.customer_phone}</p>}</div>
+        <dl className="invoice-meta"><div><dt>Invoice#</dt><dd>{invoice.invoice_number}</dd></div><div><dt>Invoice Date</dt><dd>{formatDate(invoice.issued_on)}</dd></div><div><dt>Terms</dt><dd>{invoice.payment_method || '—'}</dd></div><div><dt>Status</dt><dd>{invoice.status || 'Pending'}</dd></div>{invoice.due_on && <div><dt>Due Date</dt><dd>{formatDate(invoice.due_on)}</dd></div>}</dl>
+      </div>
+      <div className="invoice-line-scroll"><table className="invoice-line-table"><thead><tr><th scope="col">S.No</th><th scope="col">Item</th><th scope="col">Rate</th><th scope="col">Tax</th><th scope="col">Amount</th></tr></thead><tbody>{invoice.items.map((item, index) => <tr key={index}><td>{index + 1}</td><td>{item.description}{item.quantity > 1 && <small className="invoice-item-quantity">Qty: {item.quantity}{item.unit ? ` ${item.unit}` : ''}</small>}</td><td>{money(item.rate_cents ?? Math.round(Number(item.unit_price) * 100))}</td><td>{money(item.tax_cents || 0)}</td><td>{money(item.line_total_cents)}</td></tr>)}</tbody></table></div>
+      <dl className="invoice-totals"><div><dt>Total</dt><dd>{money(invoice.total_cents)}</dd></div><div><dt>Payment Made</dt><dd>{money(paid)}</dd></div><div><dt>Balance Due</dt><dd>{money(balance)}</dd></div></dl>
+      <p className="invoice-total-words">Total In Words <strong><em>{amountInWords(invoice.total_cents)}</em></strong></p>
+      {invoice.notes && <p className="invoice-paper-notes">{invoice.notes}</p>}
+      <footer className="invoice-paper-footer">Crafted with ease using {invoice.invoice_settings_logo_url ? <img src={invoice.invoice_settings_logo_url} alt="Invoice settings logo" /> : <strong>{company.site_title || company.full_name || 'Lufera'}</strong>}</footer>
+    </article></div>
+    <RecordPaymentModal show={paymentOpen} onHide={() => setPaymentOpen(false)} invoiceId={invoice.id} invoiceNumber={invoice.invoice_number} onSave={(payload) => api('/payments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })} onSaved={paymentSaved} />
+  </div>;
 }

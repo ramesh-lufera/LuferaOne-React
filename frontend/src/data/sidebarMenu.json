@@ -20,9 +20,9 @@
     "icon": "hugeicons:invoice-03",
     "items": [
       {
-        "path": "/404",
+        "path": "/subscriptions",
         "label": "Subscriptions",
-        "pending": true
+        "pending": false
       },
       {
         "path": "/invoice-list",
@@ -30,9 +30,9 @@
         "pending": false
       },
       {
-        "path": "/404",
+        "path": "/payment-history",
         "label": "Payment History",
-        "pending": true
+        "pending": false
       }
     ]
   },
@@ -40,11 +40,6 @@
     "label": "Inventory",
     "icon": "solar:box-linear",
     "items": [
-      {
-        "path": "/404",
-        "label": "Add on Services",
-        "pending": true
-      },
       {
         "path": "/categories",
         "label": "Category",
@@ -77,14 +72,14 @@
         "pending": false
       },
       {
-        "path": "/404",
+        "path": "/backup",
         "label": "Backup",
-        "pending": true
+        "pending": false
       },
       {
-        "path": "/404",
+        "path": "/bank-details",
         "label": "Bank Details",
-        "pending": true
+        "pending": false
       },
       {
         "path": "/404",
@@ -102,10 +97,9 @@
         "pending": false
       },
       {
-        "path": "/404",
+        "path": "/currencies",
         "label": "Currencies",
-        "pending": true,
-        "permissionKey": "currencies"
+        "pending": false
       },
       {
         "path": "/invoice-settings",
@@ -119,9 +113,9 @@
         "permissionKey": "marketplace"
       },
       {
-        "path": "/404",
+        "path": "/promotion",
         "label": "Promotion",
-        "pending": true
+        "pending": false
       },
       {
         "path": "/settings/privacy-policy",

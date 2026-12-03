@@ -39,6 +39,8 @@ class SaveProductRequest extends FormRequest
             'inclusions.*' => ['required', 'string', 'max:255'],
             'exclusions' => ['required', 'array', 'list', 'min:1', 'max:50'],
             'exclusions.*' => ['required', 'string', 'max:255'],
+            'addon_product_ids' => ['sometimes', 'nullable', 'array', 'list', 'max:100'],
+            'addon_product_ids.*' => ['required', 'integer', 'distinct', 'exists:products,id', Rule::notIn([$this->route('product')])],
             'tax_id' => ['sometimes', 'nullable', 'integer', 'exists:taxes,id'],
             'gst' => ['nullable', 'integer', Rule::in([0, 5, 12, 18, 28])],
             'requires_login' => ['required', 'boolean'],

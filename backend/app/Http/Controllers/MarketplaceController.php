@@ -196,6 +196,7 @@ class MarketplaceController extends Controller
                     'short_description' => $record->short_description, 'tags' => $record->tags ?? '',
                     'pricing_locked' => $locked,
                     'inclusions' => json_decode($record->inclusions, true, flags: JSON_THROW_ON_ERROR),
+                    'exclusions' => json_decode($record->exclusions, true, flags: JSON_THROW_ON_ERROR),
                     'page_path' => '/external/'.$table.'/'.$record->page_slug,
                     'image_url' => URL::temporarySignedRoute($table.'.image', now()->addMinutes(15), [$type => $record->page_slug, 'image' => $type.'_image']),
                     'banner_url' => URL::temporarySignedRoute($table.'.image', now()->addMinutes(15), [$type => $record->page_slug, 'image' => 'breadcrumb_image']),

@@ -8,7 +8,7 @@ import PackagePage from './packages/PackagePage';
 import { api } from '../services/api';
 import CatalogApiDetails from '../components/CatalogApiDetails';
 
-jest.mock('../helper/auth', () => ({ apiUrl: '/api' }));
+jest.mock('../helper/auth', () => ({ apiUrl: '/api', getToken: () => null }));
 jest.mock('../services/api', () => ({ api: jest.fn() }));
 // eslint-disable-next-line react/prop-types
 jest.mock('../masterLayout/MasterLayout', () => function MasterLayoutStub({ children }) { return <main>{children}</main>; });
@@ -233,6 +233,9 @@ test('public package page omits pricing and gallery', async () => {
   } });
   show('/external/packages/starter');
   await screen.findByRole('heading', { name: 'Description' });
+  expect(screen.getByRole('button', { name: 'Sign-In to See the Packages' }))
+    .toHaveAttribute('aria-haspopup', 'dialog');
+  expect(screen.getByRole('heading', { name: 'Packages Pricing Table' })).toBeInTheDocument();
   expect(screen.queryByText('₹1,000.00')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Duration')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Zoom/ })).not.toBeInTheDocument();
@@ -266,27 +269,50 @@ test('duration units pluralize independently for each package pricing row', () =
   expect(second).toHaveValue('month');
 });
 
-test('table displays a row for each package price and duration', async () => {
+test('table displays one row per package with multiple durations and omits pricing columns', async () => {
   api.mockResolvedValue({ data: [{ ...savedPackage, durations: [{ value: 1, unit: 'month', price: '7499' }, { value: 2, unit: 'year', price: '74999' }] }], total: 1, last_page: 1 });
   show();
-  expect(await screen.findByText('1 Month')).toBeInTheDocument();
-  expect(screen.getByText('2 Years')).toBeInTheDocument();
-  expect(screen.getByText('₹7,499.00')).toBeInTheDocument();
-  expect(screen.getAllByText('Active')).toHaveLength(2);
-  expect(screen.getAllByRole('link', { name: 'Edit Starter' })).toHaveLength(2);
-  expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Name', 'Title', 'Price', 'Duration', 'Status', 'Action']);
+  await screen.findByRole('link', { name: 'Edit Starter' });
+  expect(screen.getAllByText('Active')).toHaveLength(1);
+  expect(screen.getAllByRole('link', { name: 'Edit Starter' })).toHaveLength(1);
+  expect(screen.getAllByRole('row')).toHaveLength(2);
+  expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Name', 'Title', 'Category', 'Module', 'Status', 'Action']);
+  expect(screen.getByRole('cell', { name: 'LuferaOne' })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: 'CRM' })).toBeInTheDocument();
 });
 
-test.each(['Package', 'Product'])('API popup provides working links and copies the %s landing URL', async (kind) => {
+test.each(['Package', 'Product'])('API popup provides shortcodes and copies the %s landing URL', async (kind) => {
   const resource = kind === 'Package' ? 'packages' : 'products';
+  const itemLabel = kind === 'Package' ? 'Plan' : 'Product';
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: jest.fn().mockResolvedValue(undefined) } });
-  render(<CatalogApiDetails kind={kind} item={{ page_path: `/${resource}/starter` }} />);
+  render(<CatalogApiDetails kind={kind} item={{ id: 12, category_id: 7, name: 'Starter Plus', page_path: `/${resource}/starter` }} />);
   fireEvent.click(screen.getByRole('button', { name: 'API' }));
   const dialog = await screen.findByRole('dialog', { name: 'API Details' });
   const url = `${window.location.origin}/external/${resource}/starter`;
   expect(within(dialog).getByLabelText('Landing URL')).toHaveValue(url);
-  expect(within(dialog).getByLabelText('API URL')).toHaveValue(`/api/external/${resource}/starter`);
+  expect(within(dialog).getByLabelText('Category Shortcode')).toHaveValue('Category-Shortcode-7');
+  expect(within(dialog).getByLabelText(`Full ${itemLabel} Shortcode`)).toHaveValue(`${kind}-Shortcode-7`);
+  expect(within(dialog).getByLabelText('Starter Plus shortcode')).toHaveValue(`${kind}-Starter-Plus-Shortcode-12`);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Copy Landing URL' }));
   await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(url));
-  expect(await within(dialog).findByRole('status')).toHaveTextContent('Copied');
+  expect(await screen.findByText(/Copied!/)).toBeInTheDocument();
+});
+
+test('edit form checks saved product add-ons and submits a cleared selection', async () => {
+  api.mockImplementation((path) => {
+    if (path === '/packages/categories') return Promise.resolve({ categories });
+    if (path === '/packages/options/products') return Promise.resolve({ products: [{ id: 4, name: 'Backup', price: '50' }] });
+    if (path === '/packages/options/taxes') return Promise.resolve({ taxes: [] });
+    if (path === '/packages/starter') return Promise.resolve({ package: { ...savedPackage, addon_product_ids: [4] } });
+    return Promise.resolve({ page_path: '/packages/starter' });
+  });
+  show('/package-edit?package=starter');
+  const checkbox = await screen.findByRole('checkbox', { name: /Backup/ });
+  expect(checkbox).toBeChecked();
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await screen.findByText('Saved package page');
+  const body = api.mock.calls.find(([path]) => path === '/packages/12')[1].body;
+  expect(body.get('addon_product_ids')).toBe('');
+  expect(body.getAll('addon_product_ids[]')).toEqual([]);
 });

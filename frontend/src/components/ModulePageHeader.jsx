@@ -2,7 +2,7 @@ import { Icon } from '@iconify/react';
 import { Link, useNavigate } from 'react-router-dom';
 
 // eslint-disable-next-line react/prop-types
-export default function ModulePageHeader({ title }) {
+export default function ModulePageHeader({ title, actions }) {
   const navigate = useNavigate();
   return (
     <div
@@ -24,7 +24,7 @@ export default function ModulePageHeader({ title }) {
         Back
       </button>
       <h6 className="fw-semibold mb-0 text-center">{title}</h6>
-      <nav aria-label="Breadcrumb" style={{ justifySelf: 'end' }}>
+      {actions ? <div className="d-flex flex-wrap justify-content-end gap-2" style={{ justifySelf: 'end' }}>{actions}</div> : <nav aria-label="Breadcrumb" style={{ justifySelf: 'end' }}>
         <ul className="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-0">
           <li className="fw-medium">
             <Link
@@ -44,7 +44,7 @@ export default function ModulePageHeader({ title }) {
             {title}
           </li>
         </ul>
-      </nav>
+      </nav>}
     </div>
   );
 }

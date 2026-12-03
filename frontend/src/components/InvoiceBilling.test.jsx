@@ -23,6 +23,7 @@ afterEach(() => {
 const invoice = {
   id: 4,
   invoice_number: 'INV-0001-2026',
+  plan_name: 'Sheets Growth',
   customer_name: 'Saved Customer',
   customer_email: '',
   customer_phone: '',
@@ -31,6 +32,8 @@ const invoice = {
   due_on: '',
   notes: '',
   logo_url: '/historical-logo',
+  company_logo_url: '/company-logo',
+  invoice_settings_logo_url: '/settings-logo',
   items: [
     {
       description: 'Service',
@@ -134,6 +137,8 @@ test('list and preview display the persisted invoice number with working record 
   expect(
     screen.getByRole('link', { name: 'Edit INV-0001-2026' }),
   ).toHaveAttribute('href', '/invoice-edit?id=4');
+  expect(screen.getByRole('columnheader', { name: 'Plan' })).toBeInTheDocument();
+  expect(screen.getByText('Sheets Growth')).toBeInTheDocument();
   list.unmount();
   api.mockResolvedValue({ invoice });
   render(
@@ -143,12 +148,23 @@ test('list and preview display the persisted invoice number with working record 
   );
   expect(await screen.findByText('INV-0001-2026')).toBeInTheDocument();
   expect(screen.getByText('Saved Customer')).toBeInTheDocument();
-  expect(screen.getByText('Total 39.98')).toBeInTheDocument();
-  expect(screen.getByAltText('Invoice logo')).toHaveAttribute(
+  expect(screen.getByText('Balance Due')).toBeInTheDocument();
+  expect(screen.getAllByText('₹39.98').length).toBeGreaterThan(0);
+  expect(screen.getByText('Thirty Nine and Ninety Eight Paise Only')).toBeInTheDocument();
+  expect(screen.getByAltText('Company logo')).toHaveAttribute(
     'src',
-    '/historical-logo',
+    '/company-logo',
   );
+  expect(screen.getByAltText('Invoice settings logo')).toHaveAttribute('src', '/settings-logo');
   await waitFor(() =>
     expect(api).toHaveBeenCalledWith('/invoices/4', expect.any(Object)),
   );
+});
+
+
+test.each([[3998, 0, 'Proforma Invoice'], [1000, 2998, 'Proforma Invoice'], [0, 3998, 'Tax Invoice']])('invoice heading follows remaining balance %s', async (balance, paid, title) => {
+  api.mockResolvedValue({ invoice: { ...invoice, balance_cents: balance, paid_cents: paid } });
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  expect(await screen.findByText(title)).toBeInTheDocument();
+  expect(screen.queryByText(title === 'Tax Invoice' ? 'Proforma Invoice' : 'Tax Invoice')).not.toBeInTheDocument();
 });

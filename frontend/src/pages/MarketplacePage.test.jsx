@@ -71,13 +71,53 @@ test('marketplace requires sign in before interacting with the page', async () =
   expect(await screen.findByRole('dialog')).toHaveTextContent('Sign in form');
 });
 
-test('package duration controls update prices and mark unavailable plans', async () => {
+test('package duration controls hide unavailable plans and restore them when switching back', async () => {
   api.mockResolvedValue({ banners: [], sliders: [{ id: 1, category_name: 'Hosting', type: 'package', page_path: '/external/categories/hosting', items: [
-    { id: 1, type: 'package', name: 'Starter', title: 'Starter', page_path: '/external/packages/starter', inclusions: ['Support'], durations: [{ duration: '1 month', price: '100', preview_price: '150' }, { duration: '1 year', price: '1000' }] },
+    { id: 1, type: 'package', name: 'Starter', title: 'Starter', page_path: '/external/packages/starter', inclusions: ['Support', 'Updates', 'Reports', 'Backups', 'Training', 'Priority setup'], exclusions: ['Hardware'], durations: [{ duration: '1 month', price: '100', preview_price: '150' }, { duration: '1 year', price: '1000' }] },
     { id: 2, type: 'package', name: 'Pro', title: 'Pro', page_path: '/external/packages/pro', inclusions: [], durations: [{ duration: '1 month', price: '200' }] },
   ] }] });
   render(<MemoryRouter><ExternalMarketplacePage /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: '1 year' }));
-  expect(screen.getByText(/₹1,000/)).toBeInTheDocument();
-  expect(screen.getByText('Unavailable for 1 year')).toBeInTheDocument();
+  expect(screen.getByText(/₹\s*1,000/)).toBeInTheDocument();
+  expect(screen.queryByText('Unavailable for 1 year')).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Pro' })).not.toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: /Choose Package/ })).toHaveLength(1);
+  expect(screen.getByRole('link', { name: /Choose Package/ })).toHaveAttribute('href', '/cart?type=package&item=starter&term=1');
+  expect(screen.queryByText('Priority setup')).not.toBeInTheDocument();
+  expect(screen.queryByText('Hardware')).not.toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Show More' })[0]);
+  expect(screen.getByText('Priority setup')).toBeInTheDocument();
+  expect(screen.getByText('Hardware')).toBeInTheDocument();
+  expect(screen.getByLabelText('Excluded')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show Less' }));
+  expect(screen.queryByText('Priority setup')).not.toBeInTheDocument();
+  expect(screen.queryByText('Hardware')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '1 month' }));
+  expect(screen.getByRole('heading', { name: 'Pro' })).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: /Choose Package/ })).toHaveLength(2);
+});
+
+test('marketplace duration tabs are sorted from shortest to longest across units', async () => {
+  api.mockResolvedValue({ banners: [], sliders: [{ id: 1, category_name: 'Plans', type: 'package', page_path: '/external/categories/plans', items: [
+    { id: 1, name: 'Plan', title: 'Plan', page_path: '/external/packages/plan', durations: ['1 year', '3 week', '2 month', '2 day', '1 month', '1 week'].map((duration) => ({ duration, price: 100 })) },
+  ] }] });
+  render(<MemoryRouter><ExternalMarketplacePage /></MemoryRouter>);
+  const tabs = await screen.findByRole('group', { name: 'Plans duration' });
+  expect(Array.from(tabs.querySelectorAll('button'), (button) => button.textContent)).toEqual(['2 day', '1 week', '3 week', '1 month', '2 month', '1 year']);
+  expect(screen.getByRole('button', { name: '2 day' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('link', { name: /Choose Package/ })).toHaveAttribute('href', '/cart?type=package&item=plan&term=3');
+});
+
+test.each([2, 3])('product slider %s shows product details and navigation beside the category description', async (slider) => {
+  const item = { id: 1, type: 'product', name: 'Hosting', short_description: 'Hosting consultation and setup.', price: 2500, preview_price: 2999, tags: 'Hosting', image_url: '/hosting.png', page_path: '/external/products/hosting' };
+  api.mockResolvedValue({ banners: [], sliders: [{ id: 1, category_name: 'Digital Essentials', type: 'product', slider, page_path: '/external/categories/digital', description: 'Services for your business.', items: [item, { ...item, id: 2, name: 'Email' }] }] });
+  render(<MemoryRouter><ExternalMarketplacePage /></MemoryRouter>);
+  const next = await screen.findByRole('button', { name: 'Next Digital Essentials' });
+  expect(next.closest('.marketplace-category-bottom')).toHaveTextContent('Services for your business.');
+  expect(screen.getByRole('heading', { name: 'Description' })).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: 'Buy Now' })).toHaveLength(2);
+  expect(screen.getAllByRole('link', { name: 'Buy Now' })[0]).toHaveAttribute('href', '/cart?type=product&item=hosting&term=0');
+  expect(screen.getAllByRole('link', { name: 'View More' })[0]).toHaveAttribute('href', '/external/products/hosting');
+  expect(screen.getAllByText(/₹2,999/)[0].tagName).toBe('DEL');
+  expect(screen.getByRole('img', { name: 'Hosting' })).toHaveAttribute('src', '/hosting.png');
 });

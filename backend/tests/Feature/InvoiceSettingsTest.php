@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -97,7 +98,13 @@ class InvoiceSettingsTest extends TestCase
         Storage::disk('local')->assertExists($path);
         $this->get('/api/invoice-settings/logo')->assertForbidden();
         $this->get($saved->json('settings.logo_url'))->assertOk();
+        Company::factory()->create(['logo_path' => 'companies/header.png']);
+        Storage::disk('local')->put('companies/header.png', $this->image()->getContent());
         $invoice = $this->postJson('/api/invoices', $this->invoice())->assertCreated()->json('invoice');
+        $this->assertStringContainsString('/company/images/logo', $invoice['company_logo_url']);
+        $this->assertStringContainsString('/invoice-settings/logo', $invoice['invoice_settings_logo_url']);
+        $this->get($invoice['company_logo_url'])->assertOk();
+        $this->get($invoice['invoice_settings_logo_url'])->assertOk();
         $this->putJson('/api/invoice-settings', $this->settings() + ['logo' => $this->image()])->assertOk();
         $newPath = DB::table('invoice_settings')->value('logo_path');
         Storage::disk('local')->assertExists($path);

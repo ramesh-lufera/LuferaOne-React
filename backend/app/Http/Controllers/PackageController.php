@@ -24,6 +24,11 @@ class PackageController extends Controller
         return response()->json(['categories' => DB::table('categories')->where('type', 'package')->select('id', 'name')->orderBy('name')->get()]);
     }
 
+    public function products(): JsonResponse
+    {
+        return response()->json(['products' => DB::table('products')->select('id', 'name', 'price')->orderBy('name')->get()]);
+    }
+
     public function taxes(): JsonResponse
     {
         $taxes = DB::table('taxes')->select('id', 'name', 'rate', 'type')
@@ -119,6 +124,7 @@ class PackageController extends Controller
         foreach (['durations', 'inclusions', 'exclusions', 'addons'] as $key) {
             $fields[$key] = json_encode($data[$key] ?? ($key === 'addons' && $record ? json_decode($record->addons, true, flags: JSON_THROW_ON_ERROR) : []), JSON_THROW_ON_ERROR);
         }
+        $fields['addon_product_ids'] = json_encode(array_key_exists('addon_product_ids', $data) ? array_map('intval', $data['addon_product_ids'] ?? []) : json_decode($record?->addon_product_ids ?? '[]', true, flags: JSON_THROW_ON_ERROR), JSON_THROW_ON_ERROR);
         $fields['requires_login'] = $request->boolean('requires_login');
         $fields['page_slug'] = $record?->page_slug ?? $slugs->available($data['name']);
         $fields['updated_at'] = now();
@@ -170,6 +176,21 @@ class PackageController extends Controller
         foreach (['durations', 'inclusions', 'exclusions', 'addons'] as $key) {
             $data[$key] = json_decode($data[$key], true, flags: JSON_THROW_ON_ERROR);
         }
+        $data['addon_product_ids'] = json_decode($record->addon_product_ids ?? '[]', true, flags: JSON_THROW_ON_ERROR);
+        $data['addon_products'] = DB::table('products')->whereIn('products.id', $data['addon_product_ids'])
+            ->leftJoin('taxes', 'taxes.id', '=', 'products.tax_id')
+            ->select('products.id', 'products.name', 'products.price', 'products.requires_login', 'products.duration_value', 'products.duration_unit', 'taxes.rate', 'taxes.type')
+            ->orderBy('products.name')->get()->map(function (object $product) use ($external, $request): array {
+                $locked = $external && $product->requires_login && ! $request->user('sanctum');
+                $price = ['price' => $product->price];
+                if ($product->rate !== null) {
+                    $price = $this->taxedPrice($price, $product);
+                }
+
+                return ['id' => $product->id, 'name' => $product->name, 'pricing_locked' => $locked,
+                    'duration_value' => $product->duration_value, 'duration_unit' => $product->duration_unit,
+                    ...($locked ? [] : $price)];
+            });
         $tax = $record->tax_id ? DB::table('taxes')->select('id', 'name', 'rate', 'type')->find($record->tax_id) : null;
         $data['tax'] = $tax ? [...(array) $tax, 'rate' => number_format((float) $tax->rate, 2, '.', '')] : null;
         if ($tax) {

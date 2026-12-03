@@ -10,6 +10,7 @@ import ModuleTableCell from './ModuleTableCell';
 const columns = [
   { label: 'S.L', width: 64 },
   { label: 'Invoice', width: 240 },
+  { label: 'Plan', width: 240 },
   { label: 'Customer', width: 220 },
   { label: 'Issued Date', width: 140 },
   { label: 'Due Date', width: 140 },
@@ -110,6 +111,7 @@ export default function InvoiceListLayer() {
                       </ModuleTableCell>
                     </Link>
                   </td>
+                  <td><ModuleTableCell id={`invoice-plan-${invoice.id}`}>{invoice.plan_name || '—'}</ModuleTableCell></td>
                   <td>
                     <ModuleTableCell id={`invoice-customer-${invoice.id}`}>
                       {invoice.customer_name}

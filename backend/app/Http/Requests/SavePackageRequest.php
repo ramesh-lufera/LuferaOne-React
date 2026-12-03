@@ -38,6 +38,8 @@ class SavePackageRequest extends FormRequest
             'inclusions.*' => ['required', 'string', 'max:255'],
             'exclusions' => ['required', 'array', 'list', 'min:1', 'max:50'],
             'exclusions.*' => ['required', 'string', 'max:255'],
+            'addon_product_ids' => ['sometimes', 'nullable', 'array', 'list'],
+            'addon_product_ids.*' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'addons' => ['sometimes', 'array', 'list', 'max:3'],
             'addons.*' => ['required', 'distinct', Rule::in(['packages', 'products', 'services'])],
             'tax_id' => ['sometimes', 'nullable', 'integer', 'exists:taxes,id'],

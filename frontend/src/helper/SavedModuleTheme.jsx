@@ -16,11 +16,21 @@ const themedPaths = new Set([
   '/role-access',
   '/assign-role',
   '/credentials',
+  '/bank-details',
+  '/backup',
   '/company',
+  '/currencies',
   '/categories',
   '/packages',
   '/taxes',
+  '/promotion',
+  '/cart',
+  '/payment-history',
+  '/payment-details',
+  '/subscriptions',
+  '/subscriptions/order-summary',
   '/marketplace',
+  '/external/marketplace',
   '/products',
   '/products/new',
   '/product-edit',
@@ -28,6 +38,10 @@ const themedPaths = new Set([
   '/package-edit',
   '/theme-colors',
   '/invoice-settings',
+  '/invoice-list',
+  '/invoice-add',
+  '/invoice-edit',
+  '/invoice-preview',
   '/settings/privacy-policy',
   '/settings/terms-conditions',
   '/privacy-policy',
@@ -77,6 +91,7 @@ export default function SavedModuleTheme() {
     if (!settings) return;
     const body = document.body;
     const previousAttribute = body.getAttribute('data-saved-module-theme');
+    const previousColorsAttribute = body.getAttribute('data-saved-theme-colors');
     const template = window.getComputedStyle(document.documentElement);
     const variables = {
       '--module-theme-main': settings.color,
@@ -89,10 +104,13 @@ export default function SavedModuleTheme() {
     };
     const previousValues = Object.keys(variables).map((key) => [key, body.style.getPropertyValue(key)]);
     if (enabled) body.setAttribute('data-saved-module-theme', '');
+    body.setAttribute('data-saved-theme-colors', '');
     Object.entries(variables).forEach(([key, value]) => body.style.setProperty(key, value));
     return () => {
       if (previousAttribute === null) body.removeAttribute('data-saved-module-theme');
       else body.setAttribute('data-saved-module-theme', previousAttribute);
+      if (previousColorsAttribute === null) body.removeAttribute('data-saved-theme-colors');
+      else body.setAttribute('data-saved-theme-colors', previousColorsAttribute);
       previousValues.forEach(([key, value]) => {
         if (value) body.style.setProperty(key, value);
         else body.style.removeProperty(key);

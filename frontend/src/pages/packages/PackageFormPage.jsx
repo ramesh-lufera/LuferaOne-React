@@ -91,9 +91,10 @@ export default function PackageFormPage() {
     Promise.all([
       api('/packages/categories', { signal: controller.signal }),
       api('/packages/options/taxes', { signal: controller.signal }),
+      api('/packages/options/products', { signal: controller.signal }),
       editing ? api(`/packages/${encodeURIComponent(slug)}`, { signal: controller.signal }) : Promise.resolve(null),
-    ]).then(([data, taxData, record]) => {
-      if (!controller.signal.aborted) setResult({ slug, categories: data.categories, taxes: taxData.taxes, record: record?.package });
+    ]).then(([data, taxData, productData, record]) => {
+      if (!controller.signal.aborted) setResult({ slug, categories: data.categories, taxes: taxData.taxes, products: productData.products, record: record?.package });
     }).catch((error) => {
       if (!controller.signal.aborted) setResult({ slug, error });
     });
@@ -106,11 +107,11 @@ export default function PackageFormPage() {
       : result?.slug === slug && result.error ? <p className="alert alert-danger" role="alert">{result.error.status === 404 ? 'Package not found.' : result.error.message} <button type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button> <Link to="/packages">Back to Packages</Link></p>
       : !result || result.slug !== slug ? <p role="status">Loading package form…</p>
       : !editing && (!category || !module || module.length > 255) ? <p className="alert alert-warning">Select a category and module from <Link to="/packages">Add New Package</Link> to continue.</p>
-      : <PackageEditor key={slug ?? `${categoryId}-${module}`} categories={result.categories} taxes={result.taxes} record={result.record} categoryId={categoryId} module={module} />}
+      : <PackageEditor key={slug ?? `${categoryId}-${module}`} categories={result.categories} taxes={result.taxes} products={result.products} record={result.record} categoryId={categoryId} module={module} />}
   </MasterLayout>;
 }
 
-function PackageEditor({ categories, taxes = [], record, categoryId, module }) {
+function PackageEditor({ categories, taxes = [], products = [], record, categoryId, module }) {
   const navigate = useNavigate();
   const [errors, setErrors] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -132,6 +133,7 @@ function PackageEditor({ categories, taxes = [], record, categoryId, module }) {
       body.delete('tax_id');
       body.set('gst', String(record.gst));
     }
+    if (!body.has('addon_product_ids[]')) body.set('addon_product_ids', '');
     if (record) body.set('_method', 'PUT');
     body.set('requires_login', body.has('requires_login') ? '1' : '0');
     pending.current = true;
@@ -169,6 +171,17 @@ function PackageEditor({ categories, taxes = [], record, categoryId, module }) {
           </div>)}
           <RepeatedRows name="durations" label="Duration & Price" pricing initialItems={record?.durations} />
           <div className="package-form-field"><div className="form-label">Features <span className="text-danger">*</span></div><div className="package-feature-columns"><RepeatedRows name="inclusions" label="Inclusive" initialItems={record?.inclusions} /><RepeatedRows name="exclusions" label="Exclusive" initialItems={record?.exclusions} /></div></div>
+          <div className="package-form-field">
+            <fieldset><legend className="form-label">Add-ons</legend>
+              <p>Select the products customers can add to this package in the cart.</p>
+              <div className="package-addon-options">
+                {products.length ? products.map((product) => <label className="package-checkboxes" key={product.id}>
+                  <input type="checkbox" name="addon_product_ids[]" value={product.id} defaultChecked={record?.addon_product_ids?.map(String).includes(String(product.id)) ?? false} />
+                  {product.name} — ₹{Number(product.price).toFixed(2)}
+                </label>) : <p>No products available. Create a product to offer it as an add-on.</p>}
+              </div>
+            </fieldset>
+          </div>
           {record?.addons?.map((value) => <input key={value} type="hidden" name="addons[]" value={value} />)}
           <div className="package-form-field">
             <label className="form-label" htmlFor="package-tax">Tax</label>
