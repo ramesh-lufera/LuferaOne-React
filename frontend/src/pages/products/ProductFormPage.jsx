@@ -23,9 +23,10 @@ export default function ProductFormPage() {
     Promise.all([
       api('/products/categories', { signal: controller.signal }),
       api('/products/options/taxes', { signal: controller.signal }),
+      api('/products/options/products', { signal: controller.signal }),
       editing ? api(`/products/${encodeURIComponent(slug)}`, { signal: controller.signal }) : Promise.resolve(null),
-    ]).then(([data, taxData, record]) => {
-      if (!controller.signal.aborted) setResult({ slug, categories: data.categories, taxes: taxData.taxes, record: record?.product });
+    ]).then(([data, taxData, productData, record]) => {
+      if (!controller.signal.aborted) setResult({ slug, categories: data.categories, taxes: taxData.taxes, products: productData.products || [], record: record?.product });
     }).catch((error) => { if (!controller.signal.aborted) setResult({ slug, error }); });
     return () => controller.abort();
   }, [editing, slug, attempt]);
@@ -36,11 +37,11 @@ export default function ProductFormPage() {
       : result?.slug === slug && result.error ? <p className="alert alert-danger" role="alert">{result.error.status === 404 ? 'Product not found.' : result.error.message} <button type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button> <Link to="/products">Back to Products</Link></p>
       : !result || result.slug !== slug ? <p role="status">Loading product form…</p>
       : !editing && (!category || !module || module.length > 255) ? <p className="alert alert-warning">Select a category and module from <Link to="/products">Add New Product</Link> to continue.</p>
-      : <ProductEditor categoryId={categoryId} module={module} key={slug ?? `${categoryId}-${module}`} categories={result.categories} taxes={result.taxes} record={result.record} />}
+      : <ProductEditor categoryId={categoryId} module={module} key={slug ?? `${categoryId}-${module}`} categories={result.categories} taxes={result.taxes} products={result.products} record={result.record} />}
   </MasterLayout>;
 }
 
-function ProductEditor({ categories, taxes, record, categoryId, module }) {
+function ProductEditor({ categories, taxes, products, record, categoryId, module }) {
   const navigate = useNavigate();
   const [errors, setErrors] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -53,6 +54,7 @@ function ProductEditor({ categories, taxes, record, categoryId, module }) {
     for (const key of ['product_image', 'breadcrumb_image', ...[0, 1, 2].map((index) => `gallery_images[${index}]`)]) {
       if (!body.get(key)?.size) body.delete(key);
     }
+    if (!body.has('addon_product_ids[]')) body.set('addon_product_ids', '');
     if (record) body.set('_method', 'PUT');
     for (const key of ['is_featured', 'requires_login']) body.set(key, body.has(key) ? '1' : '0');
     pending.current = true;
@@ -86,6 +88,18 @@ function ProductEditor({ categories, taxes, record, categoryId, module }) {
 
       <div className="package-form-field"><label className="form-label" htmlFor="product-tags">Tags <span className="text-danger">*</span></label><input className="form-control" id="product-tags" name="tags" maxLength={2000} defaultValue={record?.tags ?? ''} required /></div>
       <div className="package-form-field"><p className="form-label">Features <span className="text-danger">*</span></p><div className="package-feature-columns"><RepeatedRows name="inclusions" label="Inclusive" initialItems={record?.inclusions} /><RepeatedRows name="exclusions" label="Exclusive" initialItems={record?.exclusions} /></div></div>
+          <div className="package-form-field">
+            <fieldset><legend className="form-label">Add-ons</legend>
+              <p>Select the products customers can add to this product in the cart.</p>
+              <div className="package-addon-options">
+                {products.filter((product) => product.id !== record?.id).length ? products.filter((product) => product.id !== record?.id).map((product) => <label className="package-checkboxes" key={product.id}>
+                  <input type="checkbox" name="addon_product_ids[]" value={product.id} defaultChecked={record?.addon_product_ids?.map(String).includes(String(product.id)) ?? false} />
+                  {product.name} — ₹{Number(product.price).toFixed(2)}
+                </label>) : <p>No products available. Create a product to offer it as an add-on.</p>}
+              </div>
+            </fieldset>
+          </div>
+
       <div className="package-form-field"><p className="form-label">Feature item</p><label className="package-checkboxes"><input type="checkbox" name="is_featured" defaultChecked={Boolean(record?.is_featured)} /> Mark as featured product</label></div>
       <div className="package-form-field"><label className="form-label" htmlFor="product-tax">Tax</label><select className="form-select" id="product-tax" name="tax_id" defaultValue={record?.tax_id ?? ''}><option value="">No tax</option>{taxes.map((tax) => <option key={tax.id} value={tax.id}>{tax.name} — {tax.rate}% — {tax.type === 'inclusive' ? 'Inclusive' : 'Exclusive'}</option>)}</select></div>
       <div className="package-form-field"><p className="form-label">Is Login?</p><label className="package-checkboxes"><input type="checkbox" name="requires_login" defaultChecked={Boolean(record?.requires_login)} /> Require login to purchase</label></div>

@@ -1,4 +1,9 @@
 [
+  {"path": "/payment-history", "page": "PaymentHistoryPage", "title": "Payment History", "access": "protected"},
+  {"path": "/payment-details", "page": "PaymentDetailsPage", "title": "Payment Details", "access": "protected"},
+  {"path": "/subscriptions/order-summary", "page": "OrderSummaryPage", "title": "Order Summary", "access": "protected"},
+  {"path": "/bank-details", "page": "BankDetailsPage", "access": "protected"},
+  {"path": "/backup", "page": "BackupPage", "access": "protected"},
   {
     "path": "/",
     "page": "HomePageOne",
@@ -63,6 +68,12 @@
     "path": "/credentials",
     "page": "CredentialsPage",
     "title": "Credentials",
+    "access": "protected"
+  },
+  {
+    "path": "/currencies",
+    "page": "CurrenciesPage",
+    "title": "Currencies",
     "access": "protected"
   },
   {
@@ -212,6 +223,17 @@
   {
     "path": "/marketplace",
     "page": "MarketplacePage",
+    "access": "protected"
+  },
+  {
+    "path": "/promotion",
+    "page": "PromotionPage",
+    "title": "Promotion",
+    "access": "protected"
+  },
+  {
+    "path": "/subscriptions",
+    "page": "SubscriptionsPage",
     "access": "protected"
   }
 ]

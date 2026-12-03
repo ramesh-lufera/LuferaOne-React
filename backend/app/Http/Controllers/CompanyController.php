@@ -44,7 +44,7 @@ class CompanyController extends Controller
             $branding['site_title'] = $company?->site_title;
         }
         if ($request->boolean('include_contact')) {
-            $branding['contact'] = $company?->only(['phone_country_code', 'phone_number', 'address']);
+            $branding['contact'] = $company?->only(['phone_country_code', 'phone_number', 'address', 'email']);
         }
 
         return response()->json($branding)->header('Cache-Control', 'no-store');

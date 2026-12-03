@@ -1,4 +1,19 @@
 [
+  {"key": "payment-history", "label": "Payment History", "paths": ["/payment-history", "/payment-details"]},
+  {
+    "key": "bank-details",
+    "label": "Bank Details",
+    "paths": [
+      "/bank-details"
+    ]
+  },
+  {
+    "key": "backup",
+    "label": "Backup",
+    "paths": [
+      "/backup"
+    ]
+  },
   {
     "key": "dashboard",
     "label": "Dashboard",
@@ -555,6 +570,21 @@
       "/products",
       "/products/new",
       "/product-edit"
+    ]
+  },
+  {
+    "key": "promotion",
+    "label": "Promotion",
+    "paths": [
+      "/promotion"
+    ]
+  },
+  {
+    "key": "subscriptions",
+    "label": "Subscriptions",
+    "paths": [
+      "/subscriptions",
+      "/subscriptions/order-summary"
     ]
   }
 ]

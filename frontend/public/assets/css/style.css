@@ -495,6 +495,10 @@ strong {
   font-weight: 700;
 }
 
+del {
+  text-decoration: line-through;
+}
+
 a:hover {
   color: var(--primary);
 }

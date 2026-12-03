@@ -1,4 +1,4 @@
-/* global jest, test, expect, afterEach */
+/* global jest, test, expect, afterEach, global */
 import { api } from './api';
 import { clearToken } from '../helper/auth';
 
@@ -16,4 +16,9 @@ test('binary downloads handle expired authentication as a JSON API error', async
   global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401, json: () => Promise.resolve({ message: 'Unauthenticated.' }) });
   await expect(api('/file', { responseType: 'blob' })).rejects.toMatchObject({ status: 401, message: 'Unauthenticated.' });
   expect(clearToken).toHaveBeenCalled();
+});
+
+test('shows an actionable backup failure without exposing other server errors', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503, json: () => Promise.resolve({ code: 'BACKUP_EXPORT_FAILED', message: 'Database export failed. Check the dump utility.' }) });
+  await expect(api('/backup/export', { method: 'POST', responseType: 'blob' })).rejects.toThrow('Database export failed. Check the dump utility.');
 });

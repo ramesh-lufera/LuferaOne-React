@@ -1,0 +1,246 @@
+/* global jest, test, expect, afterEach */
+import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import SubscriptionsPage from './SubscriptionsPage';
+import { api } from '../services/api';
+
+jest.mock('../masterLayout/MasterLayout', () => function Layout({ children }) { return <main>{children}</main>; });
+jest.mock('@iconify/react/dist/iconify.js', () => ({ Icon: () => null }));
+jest.mock('../services/api', () => ({ api: jest.fn() }));
+afterEach(() => { cleanup(); jest.clearAllMocks(); });
+const pending = { id: 1, name: 'Hosting', business_name: 'Example Business', checkout_reference: 'CHK-000001', status: 'pending', stored_status: 'pending', can_resume: true, can_manage: true, auto_renewal: false, total: '100.00', duration_value: 1, duration_unit: 'month' };
+const details = { ...pending, components: [{ name: 'Hosting', total: '100.00', is_addon: false }], billing: { name: 'Customer', email: 'customer@example.com' }, payment_method: 'Bank Transfer', payment_status: 'unpaid' };
+const page = (data = []) => ({ data, total: data.length, last_page: 1, from: data.length ? 1 : null, to: data.length || null });
+const show = () => render(<MemoryRouter initialEntries={['/subscriptions']}><SubscriptionsPage /></MemoryRouter>);
+
+test('renders three tables, saved pending plans and a working continue link', async () => {
+  api.mockImplementation((path) => Promise.resolve(page(path.includes('status=pending') ? [pending] : [])));
+  show();
+  expect(await screen.findByText('Example Business')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Continue to Cart' })).toHaveAttribute('href', '/cart?subscription=1');
+  expect(screen.getByRole('region', { name: 'Active Plans' })).toHaveTextContent('No data available in table');
+  expect(screen.getByRole('region', { name: 'Inactive Plans' })).toHaveTextContent('No data available in table');
+});
+
+test('tables search and paginate independently and can retry failures', async () => {
+  let failActive = true;
+  api.mockImplementation((path) => {
+    if (path.includes('status=active') && failActive) return Promise.reject(new Error('Active plans unavailable'));
+    return Promise.resolve(path.includes('status=pending') ? { ...page([pending]), last_page: 2, total: 11 } : page());
+  });
+  show();
+  const pendingRegion = screen.getByRole('region', { name: 'Pending Plans' });
+  await screen.findByText('Example Business');
+  fireEvent.change(screen.getByLabelText('Search pending plans'), { target: { value: 'Example' } });
+  await waitFor(() => expect(api).toHaveBeenCalledWith(expect.stringContaining('status=pending&search=Example'), expect.any(Object)));
+  await waitFor(() => expect(within(pendingRegion).getByRole('button', { name: 'Next page' })).toBeEnabled());
+  fireEvent.click(within(pendingRegion).getByRole('button', { name: 'Next page' }));
+  await waitFor(() => expect(api).toHaveBeenCalledWith(expect.stringContaining('page=2'), expect.any(Object)));
+  expect(screen.getByLabelText('Search active plans')).toHaveValue('');
+  failActive = false;
+  fireEvent.click(within(screen.getByRole('region', { name: 'Active Plans' })).getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(screen.queryByText('Active plans unavailable')).not.toBeInTheDocument());
+});
+
+test('admin confirms activation and sees the saved active plan details', async () => {
+  let activated = false;
+  api.mockImplementation((path, options) => {
+    if (options?.method === 'PATCH') { activated = true; return Promise.resolve({ subscription: { ...details, status: 'active', stored_status: 'active', can_resume: false, expires_at: '2026-12-30T10:00:00+00:00' } }); }
+    if (path === '/subscriptions/1') return Promise.resolve({ subscription: details });
+    return Promise.resolve(page(path.includes(activated ? 'status=active' : 'status=pending') ? [{ ...pending, status: activated ? 'active' : 'pending' }] : []));
+  });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'View Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Activate plan' }));
+  expect(within(dialog).getByText(/will not mark the checkout as paid/)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+  expect(await within(dialog).findByRole('button', { name: 'Deactivate plan' })).toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith('/subscriptions/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ action: 'activate' }) }));
+});
+
+test('customer detail view hides admin activation controls', async () => {
+  api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: { ...details, can_manage: false } } : page(path.includes('status=pending') ? [{ ...pending, can_manage: false }] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'View Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  await within(dialog).findByText(/customer@example.com/);
+  expect(within(dialog).queryByRole('button', { name: 'Activate plan' })).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Cancel plan' })).toBeInTheDocument();
+});
+
+test('syncs unsaved cart plans before loading subscription lists', async () => {
+  localStorage.setItem('lufera-shopping-cart', JSON.stringify([{ kind: 'packages', filename: 'hosting', selected: 0 }]));
+  api.mockImplementation((path) => Promise.resolve(path === '/checkout/draft' ? {} : page(path.includes('status=pending') ? [pending] : [])));
+  show();
+  await screen.findByText('Example Business');
+  expect(api.mock.calls[0][0]).toBe('/checkout/draft');
+  expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ items: [{ kind: 'packages', filename: 'hosting', selected: 0, addonIds: [] }] });
+  localStorage.clear();
+});
+
+test('unsaved cart drafts cannot be activated by an admin from the details dialog', async () => {
+  api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: { ...details, payment_status: 'not_submitted' } } : page(path.includes('status=pending') ? [pending] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'View Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  await within(dialog).findByText('not_submitted');
+  expect(within(dialog).queryByRole('button', { name: 'Activate plan' })).not.toBeInTheDocument();
+});
+
+test('pending actions open a popover and contact support submits the selected plan', async () => {
+  api.mockImplementation((path) => Promise.resolve(path.endsWith('/support') ? { message: 'Your support request has been saved.', reference: 'SUP-000001' } : page(path.includes('status=pending') ? [pending] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for Hosting (CHK-000001)' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Contact support' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Contact Support' });
+  expect(within(dialog).getByLabelText('Name')).toHaveAttribute('readonly');
+  expect(within(dialog).getByLabelText('Email')).toHaveAttribute('readonly');
+  fireEvent.change(within(dialog).getByLabelText(/Subject/), { target: { value: 'Checkout issue' } });
+  fireEvent.change(within(dialog).getByLabelText(/Message/), { target: { value: 'Please help with this plan.' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+  expect(await within(dialog).findByRole('status')).toHaveTextContent('SUP-000001');
+  expect(api).toHaveBeenCalledWith('/subscriptions/1/support', expect.objectContaining({ method: 'POST', body: JSON.stringify({ subject: 'Checkout issue', message: 'Please help with this plan.' }) }));
+});
+
+test('pending cancel order requires confirmation and refreshes plans', async () => {
+  api.mockImplementation((path, options) => Promise.resolve(options?.method === 'PATCH' ? { subscription: { ...pending, status: 'inactive', stored_status: 'cancelled' } } : page(path.includes('status=pending') ? [pending] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Actions for Hosting (CHK-000001)' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Cancel order' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Cancel order' });
+  expect(api.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cancel order' })).not.toBeInTheDocument());
+  expect(api).toHaveBeenCalledWith('/subscriptions/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ action: 'cancel' }) }));
+});
+
+
+test('pending action menu focuses without scrolling and returns focus on Escape', async () => {
+  api.mockImplementation((path) => Promise.resolve(page(path.includes('status=pending') ? [pending] : [])));
+  const focus = jest.spyOn(HTMLElement.prototype, 'focus');
+  try {
+    show();
+    const trigger = await screen.findByRole('button', { name: 'Actions for Hosting (CHK-000001)' });
+    fireEvent.click(trigger);
+    const cancel = await screen.findByRole('menuitem', { name: 'Cancel order' });
+    expect(cancel).not.toHaveAttribute('autofocus');
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  } finally { focus.mockRestore(); }
+});
+
+test('active plan action opens the right-side summary panel with design-only workflow buttons', async () => {
+  const active = { ...details, status: 'active', stored_status: 'active', expires_at: '2026-12-30T10:00:00+00:00', can_resume: false };
+  api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  await within(dialog).findByRole('heading', { name: 'Payment Received' });
+  expect(dialog.querySelector('.subscription-active-dialog')).toBeInTheDocument();
+  expect(within(dialog).getByText('2026-12-30')).toBeInTheDocument();
+  expect(within(dialog).getByText('1 Month')).toBeInTheDocument();
+  expect(within(dialog).getByRole('heading', { name: 'ADD-ONS' })).toBeInTheDocument();
+  expect(within(dialog).getByText('No add-ons selected')).toBeInTheDocument();
+  expect(within(dialog).getByText('No payments found.')).toBeInTheDocument();
+  expect(within(dialog).getByRole('heading', { name: 'Order Approvals Management' })).toBeInTheDocument();
+  for (const name of ['Renew', 'Upgrade']) {
+    expect(within(dialog).getByRole('button', { name })).toBeDisabled();
+  }
+  expect(within(dialog).getByRole('button', { name: 'View More' })).toBeEnabled();
+});
+
+test('record payment loads the real invoice and saves a receipt in the payment list', async () => {
+  const active = { ...details, status: 'active', stored_status: 'active', invoice_id: null, invoice_number: null, can_resume: false, can_record_payment: true, can_manage: false };
+  api.mockImplementation((path) => {
+    if (path === '/subscriptions/1/payment-invoice') return Promise.resolve({ subscription: { ...active, invoice_id: 9, invoice_number: 'INV-009' } });
+    if (path === '/payments') return Promise.resolve({ message: 'Payment recorded successfully.', payment: { id: 7, invoice_id: 9, amount: '25.00', date: '2026-12-02T10:00:00+00:00' } });
+    return Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : []));
+  });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const detailPanel = await screen.findByRole('dialog', { name: 'Subscription details' });
+  fireEvent.click(await within(detailPanel).findByRole('button', { name: 'Record Payment' }));
+  const paymentDialog = await screen.findByRole('dialog', { name: 'Record Payment' });
+  await within(paymentDialog).findByDisplayValue('INV-009');
+  await waitFor(() => expect(within(paymentDialog).getByRole('button', { name: 'Save' })).toBeEnabled());
+  expect(within(paymentDialog).getByLabelText(/Payment Method/)).toBeEnabled();
+  fireEvent.change(within(paymentDialog).getByLabelText(/Payment Method/), { target: { value: 'Bank Transfer' } });
+  expect(within(paymentDialog).getByLabelText(/Payment Method/)).toHaveValue('Bank Transfer');
+  fireEvent.change(within(paymentDialog).getByLabelText(/Enter Amount/), { target: { value: '25' } });
+  fireEvent.change(within(paymentDialog).getByLabelText(/Remarks/), { target: { value: 'Received transfer' } });
+  expect(within(paymentDialog).getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(within(paymentDialog).getByRole('button', { name: 'Save' }).closest('form').checkValidity()).toBe(true);
+  fireEvent.click(within(paymentDialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Record Payment' })).not.toBeInTheDocument());
+  const payload = JSON.parse(api.mock.calls.find(([path]) => path === '/payments')[1].body);
+  expect(payload).toMatchObject({ invoice_id: 9, amount: '25', payment_method: 'Bank Transfer', remarks: 'Received transfer' });
+  expect(payload.request_id).toBeTruthy();
+  expect(within(detailPanel).getByText('₹25.00')).toBeInTheDocument();
+  expect(within(detailPanel).getByRole('status')).toHaveTextContent('Payment recorded successfully.');
+});
+
+
+test('invoice action creates the linked invoice when needed and opens its preview page', async () => {
+  const active = { ...details, status: 'active', stored_status: 'active', can_resume: false, invoice_id: null };
+  api.mockImplementation((path) => {
+    if (path === '/subscriptions/1/payment-invoice') return Promise.resolve({ subscription: { ...active, invoice_id: 9 } });
+    return Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : []));
+  });
+  render(<MemoryRouter initialEntries={['/subscriptions']}><Routes><Route path="/subscriptions" element={<SubscriptionsPage />} /><Route path="/invoice-preview" element={<h1>Invoice preview destination</h1>} /></Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Invoice' }));
+  expect(await screen.findByRole('heading', { name: 'Invoice preview destination' })).toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith('/subscriptions/1/payment-invoice', { method: 'POST' });
+});
+
+
+test('view more opens the selected subscription order summary page', async () => {
+  const active = { ...details, status: 'active', stored_status: 'active', can_resume: false };
+  api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
+  render(<MemoryRouter initialEntries={['/subscriptions']}><Routes><Route path="/subscriptions" element={<SubscriptionsPage />} /><Route path="/subscriptions/order-summary" element={<h1>Order summary destination</h1>} /></Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'View More' }));
+  expect(await screen.findByRole('heading', { name: 'Order summary destination' })).toBeInTheDocument();
+});
+
+
+test('active plan popup shows purchased add-on products and their saved amounts', async () => {
+  const active = { ...details, status: 'active', stored_status: 'active', components: [...details.components, { id: 9, name: 'Backup Product', total: '59.00', is_addon: true }] };
+  api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  const addons = await within(dialog).findByRole('region', { name: 'ADD-ONS' });
+  expect(within(addons).getByText('Backup Product')).toBeInTheDocument();
+  expect(within(addons).getByText('₹59.00')).toBeInTheDocument();
+  expect(within(addons).queryByText('Hosting')).not.toBeInTheDocument();
+});
+
+test.each([['Approve', 'approve', 'approved', 'active', 'Approved'], ['Reject', 'reject', 'rejected', 'inactive', 'Rejected']])('admin %s action saves the decision and updates the displayed status', async (label, action, approval, status, statusLabel) => {
+  const active = { ...details, status: 'active', stored_status: 'active', approval_status: 'pending', can_manage: true, can_resume: false };
+  api.mockImplementation((path, options) => Promise.resolve(options?.method === 'PATCH' ? { subscription: { ...active, approval_status: approval, status, stored_status: status, status_label: statusLabel } } : path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  fireEvent.click(await within(dialog).findByRole('button', { name: new RegExp(label) }));
+  expect(await within(dialog).findByText(statusLabel)).toBeInTheDocument();
+  expect(api).toHaveBeenCalledWith('/subscriptions/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ action }) }));
+  expect(within(dialog).getByRole('button', { name: new RegExp(label) })).toBeDisabled();
+});
+
+test('customer cannot approve or reject their own order from the popup', async () => {
+  const active = { ...details, status: 'active', stored_status: 'active', can_manage: false };
+  api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
+  expect(await within(dialog).findByRole('button', { name: /Approve/ })).toBeDisabled();
+  expect(within(dialog).getByRole('button', { name: /Reject/ })).toBeDisabled();
+});

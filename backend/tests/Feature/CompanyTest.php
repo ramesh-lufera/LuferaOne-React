@@ -151,4 +151,11 @@ class CompanyTest extends TestCase
         $this->assertSame('Lufera Infotech Pvt. Ltd. (OPC)', $company->fresh()->full_name);
         $this->assertSame([$previous], Storage::disk('local')->allFiles());
     }
+
+    public function test_public_payment_contact_uses_saved_company_phone_and_email(): void
+    {
+        Company::factory()->create(['email' => 'accounts@example.test', 'phone_country_code' => '+91', 'phone_number' => '8680808204']);
+        $this->getJson('/api/auth/branding?include_contact=1')->assertOk()->assertJsonPath('contact.email', 'accounts@example.test')->assertJsonPath('contact.phone_number', '8680808204');
+        $this->getJson('/api/auth/branding')->assertOk()->assertJsonMissingPath('contact');
+    }
 }

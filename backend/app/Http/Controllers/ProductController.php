@@ -33,6 +33,11 @@ class ProductController extends Controller
         return response()->json(['taxes' => $taxes]);
     }
 
+    public function products(): JsonResponse
+    {
+        return response()->json(['products' => DB::table('products')->select('id', 'name', 'price')->orderBy('name')->get()]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -41,7 +46,7 @@ class ProductController extends Controller
             'per_page' => ['sometimes', 'integer', Rule::in([10, 20, 50])],
         ]);
         $products = DB::table('products')->join('categories', 'categories.id', '=', 'products.category_id')
-            ->select('products.id', 'products.name', 'products.title', 'products.duration_value', 'products.duration_unit', 'products.price', 'products.preview_price', 'products.page_slug', 'categories.name as category_name')
+            ->select('products.id', 'products.name', 'products.title', 'products.module', 'products.duration_value', 'products.duration_unit', 'products.price', 'products.preview_price', 'products.page_slug', 'categories.name as category_name')
             ->when($data['search'] ?? '', function (Builder $query, string $search): void {
                 $query->where(function (Builder $query) use ($search): void {
                     $query->whereLike('products.name', '%'.$search.'%')->orWhereLike('products.tags', '%'.$search.'%')->orWhereLike('categories.name', '%'.$search.'%');
@@ -87,6 +92,7 @@ class ProductController extends Controller
             throw ValidationException::withMessages(['tax_id' => 'This tax is no longer available. Reload the form and choose another tax.']);
         }
         $fields['gst'] = $fields['tax_id'] !== null || array_key_exists('tax_id', $data) ? null : ($data['gst'] ?? null);
+        $fields['addon_product_ids'] = json_encode(array_key_exists('addon_product_ids', $data) ? array_map('intval', $data['addon_product_ids'] ?? []) : json_decode($record?->addon_product_ids ?? '[]', true, flags: JSON_THROW_ON_ERROR), JSON_THROW_ON_ERROR);
         $obsoletePaths = [];
         foreach (['product_image', 'breadcrumb_image'] as $image) {
             if (! $request->hasFile($image)) {
@@ -171,6 +177,21 @@ class ProductController extends Controller
         foreach (['inclusions', 'exclusions'] as $key) {
             $data[$key] = json_decode($data[$key], true, flags: JSON_THROW_ON_ERROR);
         }
+        $data['addon_product_ids'] = json_decode($record->addon_product_ids ?? '[]', true, flags: JSON_THROW_ON_ERROR);
+        $data['addon_products'] = DB::table('products')->whereIn('products.id', $data['addon_product_ids'])->where('products.id', '!=', $record->id)
+            ->leftJoin('taxes', 'taxes.id', '=', 'products.tax_id')
+            ->select('products.id', 'products.name', 'products.price', 'products.requires_login', 'products.duration_value', 'products.duration_unit', 'taxes.rate', 'taxes.type')
+            ->orderBy('products.name')->get()->map(function (object $product) use ($external, $request): array {
+                $locked = $external && $product->requires_login && ! $request->user('sanctum');
+                $price = ['price' => $product->price];
+                if ($product->rate !== null) {
+                    $price = $this->taxedPrice($price, $product);
+                }
+
+                return ['id' => $product->id, 'name' => $product->name, 'pricing_locked' => $locked,
+                    'duration_value' => $product->duration_value, 'duration_unit' => $product->duration_unit,
+                    ...($locked ? [] : $price)];
+            });
         $tax = $record->tax_id ? DB::table('taxes')->select('id', 'name', 'rate', 'type')->find($record->tax_id) : null;
         $data['tax'] = $tax ? [...(array) $tax, 'rate' => number_format((float) $tax->rate, 2, '.', '')] : null;
         $data['durations'] = [['value' => $record->duration_value, 'unit' => $record->duration_unit, 'price' => $record->price, 'preview_price' => $record->preview_price]];
