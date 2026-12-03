@@ -1,0 +1,153 @@
+.currencies-page {
+  min-width: 0;
+}
+
+.currency-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.currency-stat {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+}
+
+.currency-stat-content {
+  min-width: 0;
+}
+
+.currency-stat-icon {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--primary-50);
+  color: var(--primary-600);
+}
+
+.currency-directory-heading {
+  padding: 20px 24px 0;
+}
+
+.currency-directory-body {
+  padding: 24px;
+}
+
+.currency-directory .card-header {
+  border-top: 0;
+}
+
+.currency-directory .navbar-search {
+  max-width: 100%;
+}
+
+.currency-directory .navbar-search input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.currency-table-region > .table-responsive {
+  overflow: visible;
+}
+
+.currency-table-region {
+  overflow-x: auto;
+  border-radius: 8px;
+}
+
+.currency-table-region:focus-visible {
+  outline: 2px solid var(--primary-600);
+  outline-offset: 2px;
+}
+
+.currency-name {
+  min-width: 0;
+}
+
+.currency-default {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--primary-50);
+  color: var(--primary-600);
+}
+
+.currency-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.currency-status .form-switch {
+  display: flex;
+  padding: 0;
+  min-height: 0;
+}
+
+.currency-status .form-check-input {
+  margin: 0;
+}
+
+.currency-dialog-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.currency-dialog-active .form-check-input {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+@media (max-width: 575.98px) {
+  .currency-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .currency-stat:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .currency-stat {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .currency-stat-icon {
+    flex-basis: 32px;
+    height: 32px;
+  }
+
+  .currency-directory-heading {
+    padding: 16px 12px 0;
+  }
+
+  .currency-directory .card-header,
+  .currency-directory-body {
+    padding-inline: 12px !important;
+  }
+
+  .currency-directory .card-header > div {
+    width: 100%;
+  }
+
+  .currency-directory .navbar-search {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+
+  .currency-directory .navbar-search input,
+  .currency-directory .card-header button {
+    width: 100% !important;
+  }
+
+  .currency-directory .card-header button {
+    justify-content: center;
+  }
+}

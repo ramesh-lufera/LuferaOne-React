@@ -156,7 +156,7 @@ const SignUpLayer = () => {
     const timeout = setTimeout(() => controller.abort(), 20000);
     try {
       if (!baseUrl) throw new Error("Registration is unavailable. The API URL has not been configured.");
-      const response = await fetch(`${baseUrl}/register`, {
+      const response = await fetch(`${baseUrl}/register/web`, {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify(normalized),
@@ -169,7 +169,7 @@ const SignUpLayer = () => {
         return;
       }
       if (response.status === 503) throw new Error("Unable to send the sign-up email. Please try again later.");
-      if (!response.ok) throw new Error(response.status === 429 ? "Too many registration attempts. Please try again in a minute." : "Registration is temporarily unavailable. Please try again.");
+      if (!response.ok) throw new Error("Registration is temporarily unavailable. Please try again.");
       setSuccess(true);
       setMessage("Check your email to verify your account.");
       setStatusPath(data.statusPath ?? null);

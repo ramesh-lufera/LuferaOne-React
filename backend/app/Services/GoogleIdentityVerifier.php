@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class GoogleIdentityVerifier
 {
+    private const int CLOCK_SKEW_SECONDS = 5;
+
     /** @return array<string, mixed> */
     public function verify(string $credential, ?string $nonce): array
     {
@@ -23,7 +25,13 @@ class GoogleIdentityVerifier
             $keys = Cache::store('file')->remember('google-identity-public-keys', 3600, function (): array {
                 return Http::withOptions(['verify' => config('services.google.ca_bundle') ?: true])->timeout(10)->get('https://www.googleapis.com/oauth2/v3/certs')->throw()->json();
             });
-            $claims = (array) JWT::decode($credential, JWK::parseKeySet($keys, 'RS256'));
+            $previousLeeway = JWT::$leeway;
+            try {
+                JWT::$leeway = self::CLOCK_SKEW_SECONDS;
+                $claims = (array) JWT::decode($credential, JWK::parseKeySet($keys, 'RS256'));
+            } finally {
+                JWT::$leeway = $previousLeeway;
+            }
         } catch (ConnectionException|RequestException $exception) {
             abort(503, 'Google sign-in is temporarily unavailable. Please try again.');
         } catch (\Exception $exception) {

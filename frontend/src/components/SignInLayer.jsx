@@ -4,13 +4,13 @@ import FacebookSignIn from "./FacebookSignIn";
 import GoogleSignIn from "./GoogleSignIn";
 import { Icon } from "@iconify/react/dist/iconify.js";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { saveToken, getToken, clearToken, markTokenVerified, apiUrl } from "../helper/auth";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import "./SignInLayer.css";
 
 // eslint-disable-next-line react/prop-types
-const SignInLayer = ({ onAuthenticated, returnPath } = {}) => {
+const SignInLayer = ({ onAuthenticated, returnPath, inDialog = false } = {}) => {
   const images = useCompanyBranding();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -52,6 +52,13 @@ const SignInLayer = ({ onAuthenticated, returnPath } = {}) => {
     return () => { active = false; controller.abort(); };
   }, [destination, navigate, onAuthenticated]);
 
+  const completeSignIn = useCallback((token) => {
+    saveToken(token, remember);
+    markTokenVerified(token);
+    if (onAuthenticated) onAuthenticated();
+    else navigate(destination, { replace: true });
+  }, [destination, navigate, onAuthenticated, remember]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (loading || restoringSession) return;
@@ -68,24 +75,23 @@ const SignInLayer = ({ onAuthenticated, returnPath } = {}) => {
         setError(response.status === 401 ? 'Invalid email or password.' : response.status === 429 ? 'Too many attempts. Please try again in a minute.' : data.message || 'Unable to sign in. Please try again.');
         return;
       }
-      saveToken(data.token, remember);
-      markTokenVerified(data.token);
-      if (onAuthenticated) onAuthenticated();
-      else navigate(destination, { replace: true });
+      completeSignIn(data.token);
     } catch {
       setError('Unable to connect to the server. Please try again.');
     } finally {
       setLoading(false);
     }
   };
+  const onSocialSignIn = inDialog ? completeSignIn : undefined;
+
   return (
     <section className='auth bg-base d-flex flex-wrap'>
-      <div className='auth-left auth-image-panel d-lg-block d-none'>
+      {!inDialog && <div className='auth-left auth-image-panel d-lg-block d-none'>
         <div className='d-flex align-items-center flex-column h-100 justify-content-center'>
           <AuthBrandingImage src={images.sign_in_image_url} fallbackSrc='/assets/images/auth/auth-img.png' alt='' className='auth-company-art' width={917} height={917} />
         </div>
-      </div>
-      <div className='auth-right sign-in-panel py-32 px-24 d-flex flex-column justify-content-center'>
+      </div>}
+      <div className={`auth-right sign-in-panel px-24 d-flex flex-column justify-content-center${inDialog ? '' : ' py-32'}`}>
         <div className='max-w-464-px mx-auto w-100'>
           <div>
             <Link to='/' className='sign-in-brand mb-40' aria-label='Lufera Infotech home'>
@@ -174,8 +180,8 @@ const SignInLayer = ({ onAuthenticated, returnPath } = {}) => {
               <span className='bg-base z-1 px-4'>Or sign in with</span>
             </div>
             <div className='mt-32 d-flex align-items-center gap-3'>
-              <FacebookSignIn remember={remember} disabled={loading || restoringSession} onBusyChange={setLoading} destination={destination} />
-              <GoogleSignIn remember={remember} disabled={loading || restoringSession} onBusyChange={setLoading} destination={destination} />
+              <FacebookSignIn remember={remember} disabled={loading || restoringSession} onBusyChange={setLoading} destination={destination} onAuthenticated={onSocialSignIn} />
+              <GoogleSignIn remember={remember} disabled={loading || restoringSession} onBusyChange={setLoading} destination={destination} onAuthenticated={onSocialSignIn} />
             </div>
             <div className='mt-32 text-center text-sm'>
               <p className='mb-0'>

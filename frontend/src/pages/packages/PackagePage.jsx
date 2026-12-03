@@ -1,7 +1,9 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import ExternalCatalogDetails from './ExternalCatalogDetails';
+import CategoryPackagePricing from '../categories/CategoryPackagePricing';
+import ExternalPricingGate from '../categories/external/ExternalPricingGate';
 import MasterLayout from '../../masterLayout/MasterLayout';
 import { api } from '../../services/api';
 import CatalogApiDetails from '../../components/CatalogApiDetails';
@@ -17,30 +19,40 @@ function PackageDetails({ external = false }) {
   const { pathname, state } = useLocation();
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const refreshPricing = useCallback(() => setAttempt((value) => value + 1), []);
   const [duration, setDuration] = useState(0);
   const [tab, setTab] = useState('Description');
   useEffect(() => {
     const controller = new AbortController();
-    setResult(null);
     setDuration(0);
     api(`${external ? '/external' : ''}/packages/${encodeURIComponent(filename)}`, { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setResult({ filename, data: data.package }); })
-      .catch((error) => { if (!controller.signal.aborted) setResult({ filename, error }); });
+      .then((data) => { if (!controller.signal.aborted) setResult({ external, filename, attempt, data: data.package }); })
+      .catch((error) => { if (!controller.signal.aborted) setResult({ external, filename, attempt, error }); });
     return () => controller.abort();
   }, [external, filename, attempt]);
-  const item = result?.filename === filename ? result.data : null;
+  const currentResult = result?.filename === filename && result?.external === external && result.attempt === attempt ? result : null;
+  const item = currentResult?.data;
   useEffect(() => {
     if (!item) return;
     const previous = document.title;
     document.title = item.name;
     return () => { document.title = previous; };
   }, [item]);
-  if (result?.filename !== filename) return <p className="p-24" role="status">Loading package…</p>;
+  if (!currentResult) return <p className="p-24" role="status">Loading package…</p>;
   if (result.error) return <div className="p-24" role="alert">{result.error.status === 404 ? 'Package not found.' : result.error.message} <button onClick={() => setAttempt((value) => value + 1)}>Try again</button></div>;
-  if (external) return <ExternalCatalogDetails item={item} kind="Package" />;
+  if (external) return (
+    <ExternalCatalogDetails item={item} kind="Package">
+      <ExternalPricingGate items="Packages" refreshPricing={refreshPricing}>
+        <section className="category-detail-panel category-detail-pricing-panel">
+          <h2>Packages Pricing Table</h2>
+          <CategoryPackagePricing key={item.page_path} packages={[{ ...item, page_path: `/external${item.page_path}` }]}
+            external signInPath={`/sign-in?returnTo=${encodeURIComponent(pathname)}`} />
+        </section>
+      </ExternalPricingGate>
+    </ExternalCatalogDetails>
+  );
   const price = item.durations[duration];
   const money = (value) => Number(value).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
-  const enquiry = `mailto:info@luferatech.com?subject=${encodeURIComponent(`Package enquiry: ${item.name}`)}`;
 
   return <article className={`package-detail ${external ? 'package-detail-external' : ''}`}>
     {!external && state?.message && <p className="alert alert-success m-16" role="status">{state.message}</p>}
@@ -72,7 +84,7 @@ function PackageDetails({ external = false }) {
             <select id="package-duration" value={duration} onChange={(event) => setDuration(Number(event.target.value))}>{item.durations.map((row, i) => <option value={i} key={i}>{row.value} {row.unit}{Number(row.value) === 1 ? '' : 's'}</option>)}</select></div>
 
           </>}
-          <button className="package-enquire" href={enquiry}>Shop now <span aria-hidden="true">↗</span></button>
+          <Link className="package-enquire" to={`/cart?type=package&item=${encodeURIComponent(filename)}&term=${duration}`}>Shop now <span aria-hidden="true">↗</span></Link>
           </div>
         </div>
       </section>

@@ -208,6 +208,13 @@ class RegistrationTest extends TestCase
         $this->postJson('/api/register', [])->assertStatus(429);
     }
 
+    public function test_web_registration_continues_validating_after_five_attempts(): void
+    {
+        for ($attempt = 0; $attempt < 6; $attempt++) {
+            $this->postJson('/api/register/web', [])->assertUnprocessable();
+        }
+    }
+
     public function test_signup_rate_limit_does_not_block_email_verification(): void
     {
         $this->postJson('/api/register', $this->payload())->assertAccepted();

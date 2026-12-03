@@ -32,6 +32,31 @@ class PackageTest extends TestCase
         ], $overrides);
     }
 
+    public function test_product_addons_can_be_saved_loaded_cleared_and_validated(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $payload = $this->payload();
+        $taxId = DB::table('taxes')->insertGetId(['name' => 'GST', 'rate' => 18, 'type' => 'exclusive']);
+        $productId = DB::table('products')->insertGetId([
+            'category_id' => $payload['category_id'], 'name' => 'Backup', 'page_slug' => 'backup',
+            'title' => 'Backup', 'subtitle' => 'Daily backup', 'description' => 'Backup', 'short_description' => 'Backup',
+            'product_image_path' => 'backup.png', 'breadcrumb_image_path' => 'backup.png',
+            'price' => 50, 'preview_price' => 60, 'duration_value' => 1, 'duration_unit' => 'month',
+            'tags' => '', 'inclusions' => '[]', 'exclusions' => '[]', 'tax_id' => $taxId,
+        ]);
+        $this->getJson('/api/packages/options/products')->assertOk()->assertJsonPath('products.0.id', $productId);
+        $payload['addon_product_ids'] = [$productId];
+        $id = $this->postJson('/api/packages', $payload)->assertCreated()->json('id');
+        $this->getJson('/api/packages/starter')->assertOk()
+            ->assertJsonPath('package.addon_product_ids', [$productId])
+            ->assertJsonPath('package.addon_products.0.total_amount', '59.00');
+        $this->putJson('/api/packages/'.$id, array_replace($payload, ['addon_product_ids' => [999999]]))
+            ->assertUnprocessable()->assertJsonValidationErrors('addon_product_ids.0');
+        $this->putJson('/api/packages/'.$id, array_replace($payload, ['addon_product_ids' => null]))->assertOk();
+        $this->getJson('/api/packages/starter')->assertOk()->assertJsonPath('package.addon_products', []);
+    }
+
     public function test_listing_and_creation_require_package_access(): void
     {
         $this->getJson('/api/packages')->assertUnauthorized();
@@ -78,6 +103,33 @@ class PackageTest extends TestCase
         $this->getJson('/api/packages/missing')->assertNotFound();
     }
 
+    public function test_inline_category_can_include_only_its_assigned_packages(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $payload = $this->payload();
+        $otherCategory = DB::table('categories')->insertGetId([
+            'name' => 'Other', 'page_slug' => 'other', 'type' => 'package',
+            'inclusions' => '[]', 'exclusions' => '[]', 'requires_login' => false,
+        ]);
+
+        $this->postJson('/api/packages', $payload)->assertCreated();
+        $this->getJson('/api/categories/other?include=packages')->assertOk()->assertJsonPath('category.packages', []);
+        $this->postJson('/api/packages', array_replace($payload, ['category_id' => $otherCategory, 'name' => 'Other Plan']))->assertCreated();
+
+        $this->getJson('/api/categories/luferaone?include=packages')->assertOk()
+            ->assertJsonCount(1, 'category.packages')
+            ->assertJsonPath('category.packages.0.page_path', '/packages/starter')
+            ->assertJsonPath('category.packages.0.durations.0.price', '200.00')
+            ->assertJsonPath('category.packages.0.inclusions', ['Support']);
+        $this->getJson('/api/categories/luferaone')->assertOk()->assertJsonMissingPath('category.packages');
+        $this->getJson('/api/external/categories/luferaone')->assertOk()->assertJsonMissingPath('category.packages');
+        $this->getJson('/api/external/categories/luferaone?include=packages')->assertOk()
+            ->assertJsonCount(1, 'category.packages')
+            ->assertJsonPath('category.packages.0.page_path', '/external/packages/starter')
+            ->assertJsonPath('category.packages.0.short_description', 'A short description');
+    }
+
     public function test_duplicate_names_have_distinct_pages_and_new_is_reserved(): void
     {
         Storage::fake('local');
@@ -99,8 +151,20 @@ class PackageTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/external/packages/starter')->assertOk()->assertJsonPath('package.pricing_locked', true)
             ->assertJsonPath('package.durations', [])->assertJsonPath('package.title', 'Starter package');
+        $this->getJson('/api/external/categories/luferaone?include=packages')->assertOk()
+            ->assertJsonPath('category.packages.0.pricing_locked', true)
+            ->assertJsonPath('category.packages.0.durations', []);
+        DB::table('categories')->where('page_slug', 'luferaone')->update(['requires_login' => true]);
+        $this->getJson('/api/external/categories/luferaone?include=packages')->assertUnauthorized();
+        $this->getJson('/api/external/categories/luferaone?include=packages&view=page')->assertOk()
+            ->assertJsonPath('category.name', 'LuferaOne')
+            ->assertJsonMissingPath('category.packages');
+
         $this->actingAs(User::factory()->create(), 'sanctum')->getJson('/api/external/packages/starter')->assertOk()
             ->assertJsonPath('package.pricing_locked', false)->assertJsonPath('package.durations.0.price', '200.00');
+        $this->getJson('/api/external/categories/luferaone?include=packages&view=page')->assertOk()
+            ->assertJsonPath('category.packages.0.pricing_locked', false)
+            ->assertJsonPath('category.packages.0.durations.0.price', '200.00');
     }
 
     public function test_invalid_payload_does_not_store_package_or_images(): void

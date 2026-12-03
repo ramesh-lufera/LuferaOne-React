@@ -1,20 +1,14 @@
-import MasterLayout from "../masterLayout/MasterLayout";
-import Breadcrumb from "../components/Breadcrumb";
-import CurrenciesLayer from "../components/CurrenciesLayer";
+import MasterLayout from '../masterLayout/MasterLayout';
+import ModulePageHeader from '../components/ModulePageHeader';
+import CurrenciesLayer from '../components/CurrenciesLayer';
 
-const CurrenciesPage = () => {
+export default function CurrenciesPage() {
   return (
-    <>
-      {/* MasterLayout */}
-      <MasterLayout>
-        {/* Breadcrumb */}
-        <Breadcrumb title='Settings - Currencies' />
-
-        {/* CurrenciesLayer */}
+    <MasterLayout>
+      <div className="currencies-page">
+        <ModulePageHeader title="Currencies" />
         <CurrenciesLayer />
-      </MasterLayout>
-    </>
+      </div>
+    </MasterLayout>
   );
-};
-
-export default CurrenciesPage;
+}

@@ -43,7 +43,7 @@ test('sidebar, account menu, and footer contain valid links with placeholders po
     if (href === '/#') continue;
     expect(completedPaths).toContain(href);
   }
-  expect(screen.getByRole('link', { name: 'Currencies' })).toHaveAttribute('href', '/404');
+  expect(screen.getByRole('link', { name: 'Currencies' })).toHaveAttribute('href', '/currencies');
   expect(screen.getByRole('link', { name: 'Marketplace' })).toHaveAttribute('href', '/marketplace');
   expect(screen.queryByText('Inbox')).not.toBeInTheDocument();
   expect(screen.queryByPlaceholderText('Search')).not.toBeInTheDocument();
@@ -79,7 +79,7 @@ test('completed protected routes all retain a module permission and route paths 
   expect(navigationTarget('/taxes')).toBe('/taxes');
   expect(navigationTarget('/packages')).toBe('/packages');
   expect(navigationTarget('/packages/new?category=7&module=CRM')).toBe('/packages/new?category=7&module=CRM');
-  expect(navigationTarget('/currencies')).toBe('/404');
+  expect(navigationTarget('/currencies')).toBe('/currencies');
 });
 
 test('all screenshot menus are retained in order with future modules linked to 404', () => {
@@ -88,11 +88,13 @@ test('all screenshot menus are retained in order with future modules linked to 4
   const menu = sidebar.querySelector('#sidebar-menu');
   const labels = Array.from(menu.children).map((item) => item.querySelector('a')?.textContent);
   expect(labels).toEqual(['Dashboard', 'LuferaSheets', 'Billing', 'Inventory', 'Settings', 'Log-Out']);
-  for (const title of ['Form Builder', 'Subscriptions', 'Payment History', 'Add on Services', 'Backup', 'Bank Details', 'Buy For Customer', 'Currencies', 'Promotion']) {
+  for (const title of ['Form Builder', 'Buy For Customer', 'Promotion']) {
     expect(within(sidebar).getByRole('link', { name: title })).toHaveAttribute('href', '/404');
   }
   expect(within(sidebar).getByRole('link', { name: 'Sheets' })).toHaveAttribute('href', '/sheets');
+  expect(within(sidebar).getByRole('link', { name: 'Subscriptions' })).toHaveAttribute('href', '/subscriptions');
   expect(within(sidebar).getByRole('link', { name: 'Invoice' })).toHaveAttribute('href', '/invoice-list');
+  expect(within(sidebar).getByRole('link', { name: 'Promotion' })).toHaveAttribute('href', '/promotion');
   expect(within(sidebar).getByRole('link', { name: 'Taxes' })).toHaveAttribute('href', '/taxes');
   expect(within(sidebar).getByRole('link', { name: 'Product' })).toHaveAttribute('href', '/products');
   expect(within(sidebar).getByRole('link', { name: 'Package' })).toHaveAttribute('href', '/packages');

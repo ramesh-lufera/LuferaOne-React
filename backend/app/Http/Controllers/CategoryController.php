@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -63,6 +64,18 @@ class CategoryController extends Controller
         $data = (array) $record;
         unset($data['featured_image_path']);
 
+        $include = $request->query('include');
+        $included = is_string($include) ? explode(',', $include) : [];
+
+        if ($record->type === 'product' && in_array('products', $included, true)) {
+            $data['products'] = $this->categoryProducts($record->id, '/products/');
+        }
+
+        if ($record->type === 'package' && in_array('packages', $included, true)) {
+            $packagePath = $access->allows($user, 'packages') ? '/packages/' : '/external/packages/';
+            $data['packages'] = $this->categoryPackages($record->id, $packagePath);
+        }
+
         return response()->json(['category' => [...$data, ...$this->details($record)]]);
     }
 
@@ -70,9 +83,69 @@ class CategoryController extends Controller
     {
         $record = DB::table('categories')->where('page_slug', $category)->first();
         abort_unless($record, 404);
-        abort_if($record->requires_login && ! $request->user('sanctum'), 401, 'Sign in to view this category.');
+        $signedIn = $request->user('sanctum') !== null;
+        $webPage = $request->query('view') === 'page';
+        abort_if($record->requires_login && ! $signedIn && ! $webPage, 401, 'Sign in to view this category.');
+        $data = $this->details($record);
+        if ($webPage && ! $signedIn) {
+            return response()->json(['category' => $data])->header('Cache-Control', 'private, no-store');
+        }
 
-        return response()->json(['category' => $this->details($record)])->header('Cache-Control', 'private, no-store');
+        $include = $request->query('include');
+        $included = is_string($include) ? explode(',', $include) : [];
+
+        if ($record->type === 'product' && in_array('products', $included, true)) {
+            $data['products'] = $this->categoryProducts($record->id, '/external/products/', ! $signedIn);
+        }
+
+        if ($record->type === 'package' && in_array('packages', $included, true)) {
+            $data['packages'] = $this->categoryPackages($record->id, '/external/packages/', ! $signedIn);
+        }
+
+        return response()->json(['category' => $data])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function categoryProducts(int $categoryId, string $productPath, bool $guest = false): Collection
+    {
+        return DB::table('products')->where('category_id', $categoryId)
+            ->orderBy('id')
+            ->get(['id', 'name', 'price', 'duration_value', 'duration_unit', 'page_slug', 'product_image_path', 'requires_login'])
+            ->map(fn (object $product): array => [
+                'id' => $product->id,
+                'name' => $product->name,
+                'page_path' => $productPath.$product->page_slug,
+                'price' => $guest && $product->requires_login ? null : $product->price,
+                'duration_value' => $product->duration_value,
+                'duration_unit' => $product->duration_unit,
+                'product_image_url' => $product->product_image_path
+                    ? URL::temporarySignedRoute('products.image', now()->addMinutes(15), [
+                        'product' => $product->page_slug,
+                        'image' => 'product_image',
+                        'v' => sha1($product->product_image_path),
+                    ])
+                    : null,
+            ]);
+    }
+
+    private function categoryPackages(int $categoryId, string $packagePath, bool $guest = false): Collection
+    {
+        return DB::table('packages')->where('category_id', $categoryId)->orderBy('id')
+            ->get(['id', 'name', 'title', 'subtitle', 'short_description', 'durations', 'inclusions', 'page_slug', 'requires_login'])
+            ->map(function (object $package) use ($packagePath, $guest): array {
+                $locked = $guest && $package->requires_login;
+
+                return [
+                    'id' => $package->id,
+                    'name' => $package->name,
+                    'title' => $package->title,
+                    'subtitle' => $package->subtitle,
+                    'short_description' => $package->short_description,
+                    'pricing_locked' => $locked,
+                    'durations' => $locked ? [] : json_decode($package->durations, true, flags: JSON_THROW_ON_ERROR),
+                    'inclusions' => json_decode($package->inclusions, true, flags: JSON_THROW_ON_ERROR),
+                    'page_path' => $packagePath.$package->page_slug,
+                ];
+            });
     }
 
     private function details(object $record): array

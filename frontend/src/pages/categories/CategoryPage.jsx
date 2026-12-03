@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Modal } from 'react-bootstrap';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { apiUrl } from '../../helper/auth';
 import usePageTabTitle from '../../helper/usePageTabTitle';
 import MasterLayout from '../../masterLayout/MasterLayout';
 import { api } from '../../services/api';
+import CategoryApiDetailsDialog from './CategoryApiDetailsDialog';
+import CategoryPackagePricing from './CategoryPackagePricing';
+import CategoryProductPricing from './CategoryProductPricing';
+import ExternalPricingGate from './external/ExternalPricingGate';
 import './CategoryPage.css';
 
 export default function CategoryPage() {
@@ -17,13 +21,16 @@ export function CategoryDetails({ external = false, children }) {
   const { pathname } = useLocation();
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const refreshPricing = useCallback(() => setAttempt((value) => value + 1), []);
   const [showApi, setShowApi] = useState(false);
   const categoryName = result?.filename === filename && result.attempt === attempt ? result.category?.name : null;
   usePageTabTitle(categoryName);
 
   useEffect(() => {
     const controller = new AbortController();
-    api(`${external ? '/external' : ''}/categories/${encodeURIComponent(filename)}`, { signal: controller.signal })
+    const categoryPath = `/categories/${encodeURIComponent(filename)}`;
+    const path = external ? `/external${categoryPath}?include=packages,products&view=page` : `${categoryPath}?include=packages,products`;
+    api(path, { signal: controller.signal })
       .then(({ category }) => {
         if (!controller.signal.aborted) setResult({ filename, attempt, category });
       })
@@ -38,14 +45,6 @@ export function CategoryDetails({ external = false, children }) {
   }
   if (result.error?.status === 404) {
     return external ? <p className="py-16" role="status">Category not found.</p> : <Navigate to="/404" replace />;
-  }
-  if (external && result.error?.status === 401) {
-    return (
-      <div className="category-detail-panel">
-        <p>Sign in to view this category.</p>
-        <Link className="btn btn-primary" to={`/sign-in?returnTo=${encodeURIComponent(pathname)}`}>Sign In</Link>
-      </div>
-    );
   }
   if (result.error) {
     return (
@@ -64,6 +63,25 @@ export function CategoryDetails({ external = false, children }) {
   const canonicalPath = external ? `/external${category.page_path}` : category.page_path;
   if (pathname !== canonicalPath) return <Navigate to={canonicalPath} replace />;
   const pricingItems = category.type === 'product' ? 'products' : 'packages';
+  const isInlineProductCategory = !external && category.type === 'product';
+  const hasProducts = category.type === 'product' && category.products?.length > 0;
+  const isInlinePackageCategory = !external && category.type === 'package';
+
+  const pricingTable = (
+    <section className={`category-detail-panel category-detail-pricing-panel${isInlinePackageCategory ? ' category-package-panel' : ''}${hasProducts ? ' category-product-panel' : ''}`}>
+      <h2>{category.type === 'product' ? 'Products Pricing Table' : 'Packages Pricing Table'}</h2>
+      {category.type === 'package' && category.packages?.length ? (
+        <CategoryPackagePricing key={category.page_path} packages={category.packages}
+          external={external} signInPath={`/sign-in?returnTo=${encodeURIComponent(pathname)}`} />
+      ) : hasProducts ? (
+        <CategoryProductPricing products={category.products} external={external} />
+      ) : (
+        <div className="category-detail-pricing">
+          <p>No {pricingItems} available.</p>
+        </div>
+      )}
+    </section>
+  );
 
   return (
     <article className={external ? 'category-detail' : 'category-detail category-detail-internal'}>
@@ -120,15 +138,15 @@ export function CategoryDetails({ external = false, children }) {
         </div>
       </section>
 
-      <section className="category-detail-panel category-detail-pricing-panel">
-        <h2>{category.type === 'product' ? 'Products Pricing Table' : 'Packages Pricing Table'}</h2>
-        <div className="category-detail-pricing">
-          <p>No {pricingItems} available.</p>
-        </div>
-      </section>
-
       {external ? (
-        children
+        <ExternalPricingGate items={category.type === 'product' ? 'Products' : 'Packages'} refreshPricing={refreshPricing}>
+          {pricingTable}
+        </ExternalPricingGate>
+      ) : pricingTable}
+
+      {external && children}
+      {!external && (isInlinePackageCategory || isInlineProductCategory ? (
+        <CategoryApiDetailsDialog category={category} show={showApi} onHide={() => setShowApi(false)} />
       ) : (
         <Modal show={showApi} onHide={() => setShowApi(false)} centered aria-labelledby="category-api-title">
           <Modal.Header closeButton>
@@ -141,7 +159,7 @@ export function CategoryDetails({ external = false, children }) {
             </div>
           </Modal.Body>
         </Modal>
-      )}
+      ))}
     </article>
   );
 }
