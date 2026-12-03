@@ -2,7 +2,12 @@
   color: var(--module-theme-main, var(--primary-600)) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal) {
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) .sign-in-panel {
+  --sign-in-focus-color: var(--module-theme-main);
+  --sign-in-focus-tint: color-mix(in srgb, var(--module-theme-focus) 25%, transparent);
+}
+
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal) {
   --primary-50: var(--module-theme-focus);
   --primary-100: var(--module-theme-focus);
   --primary-200: var(--module-theme-focus);
@@ -19,7 +24,7 @@ body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal) {
   --button-secondary: var(--module-theme-focus);
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 :is(.module-table-action, [data-theme-exempt], button[type='reset'], .role-wizard-cancel, .btn-outline-secondary, .btn-danger, .btn-outline-danger) {
   --primary-50: var(--module-default-primary-50);
   --primary-100: var(--module-default-primary-100);
@@ -37,7 +42,7 @@ body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
   --button-secondary: var(--module-default-button-secondary);
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 :is(.btn-primary, .btn-primary-600, .signup-submit, .role-wizard-submit, button.nav-link.active):not(.module-table-action):not([data-theme-exempt]) {
   --bs-btn-focus-shadow-rgb: var(--module-theme-main-rgb);
   --bs-btn-active-bg: var(--module-theme-focus);
@@ -46,17 +51,17 @@ body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
   color: var(--module-theme-text) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 :is(.btn-primary, .btn-primary-600, .signup-submit, .role-wizard-submit, button.nav-link.active):not(.module-table-action):not([data-theme-exempt]):is(:hover, :focus-visible, :active) {
   background-color: var(--module-theme-focus) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 :is(button, a.btn):not(.module-table-action):not([type='reset']):not([data-theme-exempt]):not(.role-wizard-cancel):not(.btn-outline-secondary):not(.btn-danger):not(.btn-outline-danger):not(.text-danger-600) {
   border-color: var(--module-theme-main) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 :is(button, a.btn):not(.module-table-action):not([type='reset']):not([data-theme-exempt]):not(.role-wizard-cancel):not(.btn-outline-secondary):not(.btn-danger):not(.btn-outline-danger):not(.text-danger-600):is(:hover, :focus, :active) {
   border-color: var(--module-theme-focus) !important;
 }
@@ -73,12 +78,12 @@ body[data-saved-module-theme] :where(.dashboard-main-body, .modal)
   color: var(--module-theme-text) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 :is(input.form-control:not([type='file']):not([type='color']), textarea.form-control, input.dt-input):is(:hover, :focus, :active) {
   border-color: var(--module-theme-main) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 .btn-outline-primary:not([data-theme-exempt]):not(.module-table-action) {
   --bs-btn-focus-shadow-rgb: var(--module-theme-main-rgb);
   --bs-btn-active-bg: var(--module-theme-focus);
@@ -86,18 +91,18 @@ body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
   color: var(--module-theme-main) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 .btn-outline-primary:not([data-theme-exempt]):not(.module-table-action):is(:hover, :focus, :active) {
   background-color: var(--module-theme-focus) !important;
   color: var(--module-theme-text) !important;
 }
 
-body[data-saved-module-theme] .auth :is(a:not(.sign-in-brand):not(.signup-logo), .signup-policy-pending),
-body[data-saved-module-theme] .sign-in-panel .text-primary-600:not(.social-provider-icon) {
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) .auth :is(a:not(.sign-in-brand):not(.signup-logo), .signup-policy-pending),
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) .sign-in-panel .text-primary-600:not(.social-provider-icon) {
   color: var(--module-theme-main) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 .form-check-input:checked {
   background-color: var(--module-theme-main);
   border-color: var(--module-theme-main) !important;
@@ -135,26 +140,26 @@ body[data-saved-module-theme] :where(.dashboard-main-body, .modal)
   background-color: var(--module-theme-main) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 .dropdown-item:is(.active, :active) {
   background-color: var(--module-theme-main) !important;
   color: var(--module-theme-text) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 .dropdown-item:hover:not(.active):not(.disabled) {
   background-color: var(--module-theme-focus);
   color: var(--module-theme-text);
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .auth, .modal)
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) :where(.dashboard-main-body, .auth, .modal)
 .phone-country-code-toggle:is(.show, :hover, :focus) {
   border-color: var(--module-theme-main) !important;
   background-color: var(--module-theme-focus) !important;
   color: var(--module-theme-main) !important;
 }
 
-body[data-saved-module-theme] .auth .social-provider-button:hover:not(:disabled) {
+:is(body[data-saved-module-theme], body[data-saved-theme-colors] :where(.external-pricing-dialog)) .auth .social-provider-button:hover:not(:disabled) {
   background-color: var(--module-theme-focus) !important;
 }
 

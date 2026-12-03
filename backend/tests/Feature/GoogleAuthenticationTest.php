@@ -71,10 +71,10 @@ class GoogleAuthenticationTest extends TestCase
         $this->assertStringContainsString('Welcome, Google Test User!', $welcome->getHtmlBody());
     }
 
-    public function test_custom_button_code_exchange_authenticates_without_a_browser_id_token(): void
+    public function test_custom_button_code_exchange_authenticates_with_small_google_clock_skew(): void
     {
         config(['services.google.client_secret' => 'test-secret']);
-        $payload = $this->payload(['nonce' => null]);
+        $payload = $this->payload(['nonce' => null, 'iat' => time() + 3]);
         $credential = $payload['credential'];
         unset($payload['credential'], $payload['terms']);
         $payload['code'] = 'single-use-test-code';
@@ -212,7 +212,7 @@ class GoogleAuthenticationTest extends TestCase
 
     public function test_invalid_claims_and_expired_tokens_are_rejected(): void
     {
-        foreach ([['aud' => 'another-client'], ['iss' => 'https://attacker.example'], ['exp' => time() - 1], ['email_verified' => false], ['nonce' => 'incorrect'], ['exp' => null]] as $claims) {
+        foreach ([['aud' => 'another-client'], ['iss' => 'https://attacker.example'], ['exp' => time() - 1], ['iat' => time() + 60], ['email_verified' => false], ['nonce' => 'incorrect'], ['exp' => null]] as $claims) {
             $this->postJson('/api/auth/google', $this->payload($claims))->assertUnprocessable();
         }
         $this->assertDatabaseCount('users', 0);

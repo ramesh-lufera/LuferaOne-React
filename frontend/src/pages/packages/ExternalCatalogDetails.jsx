@@ -2,7 +2,7 @@
 import ExternalPageLayout from '../categories/external/ExternalPageLayout';
 import './ExternalCatalogDetails.css';
 
-export default function ExternalCatalogDetails({ item, kind }) {
+export default function ExternalCatalogDetails({ item, kind, children }) {
   const subject = `${kind} enquiry: ${item.name}`;
   return <ExternalPageLayout enquirySubject={subject}>
     <article className="category-detail catalog-external-detail">
@@ -22,6 +22,7 @@ export default function ExternalCatalogDetails({ item, kind }) {
           </ul>)}
         </div>
       </section>
+      {children}
     </article>
   </ExternalPageLayout>;
 }

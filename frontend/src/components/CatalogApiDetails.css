@@ -1,0 +1,99 @@
+.category-package-api-dialog .modal-content {
+  border-radius: 8px;
+  background: var(--white, #fff);
+  color: var(--text-primary-light, #172033);
+}
+
+.category-package-api-dialog .modal-header {
+  padding: 19px 19px 20px;
+  border-bottom: 1px solid var(--input-form-light, #ccd1d9);
+}
+
+.category-package-api-dialog .modal-title,
+.category-package-api-shortcodes h3 {
+  margin: 0;
+  color: inherit;
+  font-size: 18px !important;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.category-package-api-dialog .modal-body {
+  padding: 16px 19px 22px;
+}
+
+.category-package-api-shortcodes {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--input-form-light, #dfe1e6);
+}
+
+.category-package-api-shortcodes h3 {
+  margin-bottom: 6px;
+}
+
+.category-package-api-shortcodes h4,
+.category-package-api-dialog .form-label {
+  margin: 0 0 6px;
+  color: inherit;
+  font-size: 16px !important;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.category-package-api-dialog .form-label {
+  display: block;
+}
+
+.category-package-api-shortcodes h4 {
+  margin-bottom: 10px;
+}
+
+.category-package-api-dialog .catalog-api-field {
+  margin: 0 0 14px;
+}
+
+.category-package-api-dialog .catalog-api-field:last-child {
+  margin-bottom: 0;
+}
+
+.category-package-api-dialog .form-control {
+  min-width: 0;
+  padding: 10px 20px;
+  background: var(--neutral-50, #f3f4f8);
+  color: inherit;
+  border-color: var(--input-form-light, #ccd1d9);
+  font-size: 16px;
+  line-height: 23px;
+}
+
+.category-package-api-dialog .catalog-api-copy {
+  padding: 0 12px;
+  border-color: transparent;
+  background: var(--module-theme-main, #1b8588);
+  color: var(--module-theme-text, #101820);
+  font-weight: 600;
+}
+
+.category-package-api-dialog .catalog-api-copy:is(:hover, :focus-visible) {
+  background: var(--module-theme-focus, #218e91);
+  color: var(--module-theme-text, #101820);
+}
+
+.category-package-api-plans {
+  display: grid;
+  gap: 6px;
+}
+
+.category-package-api-plans .catalog-api-field,
+.category-package-api-plans p:only-child {
+  margin: 0;
+}
+
+.category-package-api-plans .form-label {
+  margin-bottom: 2px;
+  color: var(--text-secondary-light, #506071);
+  font-size: 14px !important;
+  font-weight: 400;
+  line-height: 20px;
+}

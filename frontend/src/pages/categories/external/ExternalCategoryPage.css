@@ -10,6 +10,12 @@
   margin-inline: auto;
 }
 
+@media (min-width: 1024px) {
+  .category-external > :is(.category-external-brand, main, .category-external-footer) {
+    width: min(100%, 1333px);
+  }
+}
+
 .category-external-brand {
   display: flex;
   align-items: center;
@@ -86,6 +92,105 @@
 
 .category-external .category-detail-pricing-panel {
   min-height: 218px;
+}
+
+.category-external .external-pricing-prompt {
+  background: #fff;
+}
+
+.external-pricing-prompt h2 {
+  margin-bottom: 0;
+}
+
+.external-pricing-sign-in {
+  padding: 24px 0;
+  text-align: center;
+}
+
+.external-pricing-sign-in button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #101828;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.external-pricing-sign-in button span {
+  font-size: 14px;
+}
+
+.external-pricing-dialog {
+  width: calc(100% - 30px);
+  max-width: 900px;
+  margin-inline: auto;
+}
+
+.external-pricing-dialog .modal-content {
+  border: 0;
+  border-radius: 10px;
+}
+
+.external-pricing-dialog .modal-body {
+  padding: 0;
+}
+
+.external-pricing-dialog .auth {
+  min-height: 0;
+}
+
+.external-pricing-dialog .auth-right {
+  width: 100%;
+  min-height: 0;
+  padding-block: 48px 68px;
+}
+
+.external-pricing-dialog .sign-in-panel h4 {
+  font-size: 30px;
+}
+
+.external-pricing-close {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: #4b5b73;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.category-external .category-product-grid {
+  max-width: 1218px;
+  gap: clamp(16px, 3.5cqi, 44px);
+}
+
+.category-external .category-product-card {
+  border-color: #e3e6ea;
+  background: #fff;
+}
+
+.category-external .category-product-card img {
+  aspect-ratio: 374 / 200;
+}
+
+.category-external .category-product-card-details {
+  padding: 16px 24px 12px;
+}
+
+.category-external .category-product-card h3 {
+  color: #101828;
+}
+
+.category-external .category-product-card p {
+  color: #465769;
 }
 
 .category-external .category-detail-pricing {

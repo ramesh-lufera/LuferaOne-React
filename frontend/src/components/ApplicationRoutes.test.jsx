@@ -1,3 +1,13 @@
+jest.mock('../pages/PaymentHistoryPage', () => function PaymentHistoryPageStub() { return <h1>PaymentHistoryPage</h1>; });
+jest.mock('../pages/PaymentDetailsPage', () => function PaymentDetailsPageStub() { return <h1>PaymentDetailsPage</h1>; });
+jest.mock('../pages/OrderSummaryPage', () => function OrderSummaryPageStub() { return <h1>OrderSummaryPage</h1>; });
+jest.mock('../pages/BankDetailsPage', () => function BankDetailsPageStub() { return <h1>BankDetailsPage</h1>; });
+jest.mock('../pages/MobileSignInPage', () => () => null);
+jest.mock('../pages/ExternalMarketplacePage', () => function ExternalMarketplacePageStub() { return <h1>ExternalMarketplacePage</h1>; });
+jest.mock('../pages/CartPage', () => function CartPageStub() { return <h1>CartPage</h1>; });
+jest.mock('../pages/BackupPage', () => function BackupPageStub() { return <h1>BackupPage</h1>; });
+jest.mock('../pages/SubscriptionsPage', () => function SubscriptionsPageStub() { return <h1>SubscriptionsPage</h1>; });
+jest.mock('../pages/PromotionPage', () => function PromotionPageStub() { return <h1>PromotionPage</h1>; });
 /* global jest, test, expect, beforeEach, afterEach */
 import { render, screen, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -7,6 +17,9 @@ import routes from '../data/routes.json';
 import { getToken } from '../helper/auth';
 
 jest.mock('../pages/MarketplacePage', () => function MarketplacePageStub() { return <h1>MarketplacePage</h1>; });
+jest.mock('../pages/ExternalMarketplacePage', () => () => null);
+jest.mock('../pages/categories/external/ExternalCategoryPage', () => () => null);
+jest.mock('../pages/MobileSignInPage', () => () => null);
 jest.mock('../pages/TaxesPage', () => function TaxesPageStub() { return <h1>TaxesPage</h1>; });
 jest.mock('../pages/ProductsPage', () => function ProductsPageStub() { return <h1>ProductsPage</h1>; });
 jest.mock('../pages/products/ProductFormPage', () => function ProductFormPageStub() { return <h1>ProductFormPage</h1>; });
@@ -23,6 +36,7 @@ jest.mock('../pages/AddUserPage', () => function AddUserPageStub() { return <h1>
 jest.mock('../pages/AssignRolePage', () => function AssignRolePageStub() { return <h1>AssignRolePage</h1>; });
 jest.mock('../pages/categories/CategoriesPage', () => function CategoriesPageStub() { return <h1>CategoriesPage</h1>; });
 jest.mock('../pages/categories/CategoryPage', () => () => null);
+jest.mock('../pages/CurrenciesPage', () => function CurrenciesPageStub() { return <h1>CurrenciesPage</h1>; });
 jest.mock('../pages/CompanyPage', () => function CompanyPageStub() { return <h1>CompanyPage</h1>; });
 jest.mock('../pages/CredentialsPage', () => function CredentialsPageStub() { return <h1>CredentialsPage</h1>; });
 jest.mock('../pages/ErrorPage', () => function ErrorPageStub() { return <h1>ErrorPage</h1>; });
@@ -57,7 +71,7 @@ test.each(routes)('$path opens its registered completed page', async ({ path, pa
   expect(await screen.findByRole('heading', { name: page })).toBeInTheDocument();
 });
 
-test.each(['/currencies', '/calendar', '/chat-message', '/index-2', '/forgot-password', '/error', '/unknown/deep/path'])('%s displays 404 instead of a demo or access-denied page', async (path) => {
+test.each(['/calendar', '/chat-message', '/index-2', '/forgot-password', '/error', '/unknown/deep/path'])('%s displays 404 instead of a demo or access-denied page', async (path) => {
   getToken.mockReturnValue(null);
   show(path);
   expect(await screen.findByRole('heading', { name: 'ErrorPage' })).toBeInTheDocument();

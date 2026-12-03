@@ -4,16 +4,17 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import {
   AppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
-  type TextInputProps, useWindowDimensions, View,
+  type TextInputProps, View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError, apiRequest } from '../../services/api';
 import { saveAuthToken } from '../../services/authStorage';
 import { signInWithProvider, type SocialProvider } from '../../services/socialSignIn';
 
 const icons = {
-  cloud: require('@/assets/images/sign-in/cloud.svg'),
+  waves: require('@/assets/images/sign-in/waves.svg'),
+  cloud: require('@/assets/images/sign-in/lufera-one.svg'),
   name: require('@/assets/images/sign-in/person.svg'),
   email: require('@/assets/images/sign-in/email.svg'),
   phone: require('@/assets/images/sign-in/phone.svg'),
@@ -36,13 +37,12 @@ const fields: { name: Field; label: string; input: TextInputProps }[] = [
   { name: 'password', label: 'Password', input: { autoComplete: 'new-password', maxLength: 128 } },
 ];
 
-const ink = '#111827';
-const secondary = '#475467';
+const ink = '#0d1627';
+const secondary = '#4b5b73';
 
 export default function SignUpScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
-  const titleSize = Math.min(36, Math.max(22, 17.52 + width * 0.014));
+  const { bottom } = useSafeAreaInsets();
   const [values, setValues] = useState(initialValues);
   const [showPassword, setShowPassword] = useState(false);
   const [terms, setTerms] = useState(false);
@@ -235,19 +235,19 @@ export default function SignUpScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <StatusBar style="dark" />
       <KeyboardAvoidingView style={styles.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.form}>
+          <View style={[styles.form, { paddingBottom: 68 + bottom }]}>
             <Link href="/" asChild>
-              <Pressable accessibilityLabel="Lufera Infotech home" style={styles.brand}>
+              <Pressable accessibilityLabel="LuferaOne home" style={styles.brand}>
                 {logo && (
                   <Image
                     source={logo}
                     contentFit="contain"
-                    contentPosition="left center"
-                    style={[styles.logo, !logoLoaded && styles.pendingLogo]}
+                    contentPosition="center"
+                    style={[styles.companyLogo, !logoLoaded && styles.pendingLogo]}
                     onLoad={() => setLogoLoaded(true)}
                     onError={() => setLogo(undefined)}
                   />
@@ -255,13 +255,13 @@ export default function SignUpScreen() {
                 {(!logo || !logoLoaded) && (
                   <>
                     <Image source={icons.cloud} style={styles.brandIcon} />
-                    <Text style={styles.brandText}>Lufera<Text style={styles.brandAccent}>Infotech</Text></Text>
+                    <Text style={styles.brandText}>Lufera<Text style={styles.brandAccent}>One</Text></Text>
                   </>
                 )}
               </Pressable>
             </Link>
 
-            <Text accessibilityRole="header" style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.2 }]}>Sign Up</Text>
+            <Text accessibilityRole="header" style={styles.title}>Sign Up</Text>
             <Text style={styles.intro}>Welcome back! Enter your details</Text>
             {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
             {verificationMessage ? (
@@ -293,7 +293,7 @@ export default function SignUpScreen() {
                         accessibilityState={{ checked: showPassword }}
                         onPress={() => setShowPassword((current) => !current)}
                         style={styles.visibility}>
-                        <Image source={showPassword ? icons.eyeOff : icons.eye} style={styles.icon} />
+                        <Image source={showPassword ? icons.eye : icons.eyeOff} style={styles.icon} />
                       </Pressable>
                     )}
                   </View>
@@ -336,7 +336,7 @@ export default function SignUpScreen() {
               <View style={styles.line} />
             </View>
             <View style={styles.providers}>
-              {(['Facebook', 'Google'] as const).map((provider) => (
+              {(['Google', 'Facebook'] as const).map((provider) => (
                 <Pressable
                   key={provider}
                   accessibilityRole="button"
@@ -344,8 +344,8 @@ export default function SignUpScreen() {
                   accessibilityState={{ busy: busy === provider, disabled: Boolean(busy) }}
                   onPress={() => void signUpWithProvider(provider)}
                   style={styles.provider}>
-                  <Image source={icons[provider]} style={styles.icon} />
-                  <Text style={styles.providerText}>{provider}</Text>
+                  <Image source={icons[provider]} style={styles.providerIcon} />
+                  <Text style={styles.providerText}>Continue with {provider}</Text>
                 </Pressable>
               ))}
             </View>
@@ -353,6 +353,7 @@ export default function SignUpScreen() {
               Already have an account? <Link href="/sign-in" dismissTo style={styles.link}>Sign In</Link>
             </Text>
           </View>
+          <Image source={icons.waves} style={[styles.waves, { height: 56 + bottom }]} contentFit="fill" accessible={false} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -360,53 +361,54 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fff' },
+  screen: { flex: 1, backgroundColor: '#fcfdfd' },
   keyboard: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 32 },
-  form: { width: '100%', maxWidth: 464 },
-  brand: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginBottom: 32 },
-  brandIcon: { width: 32, height: 32 },
-  brandText: { color: '#183b40', fontSize: 25, lineHeight: 35 },
-  brandAccent: { color: '#087a7e' },
-  logo: { width: 220, maxWidth: '100%', height: 48 },
-  pendingLogo: { position: 'absolute', opacity: 0 },
-  title: { color: ink, fontWeight: '600', marginBottom: 12 },
-  intro: { color: secondary, fontSize: 18, lineHeight: 27, marginBottom: 32 },
-  fields: { gap: 16 },
-  field: {
-    minHeight: 56, flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#f5f6fa', borderColor: '#d1d5df', borderWidth: 1, borderRadius: 12,
+  scroll: { flexGrow: 1, alignItems: 'center' },
+  form: {
+    width: '100%', maxWidth: 440, paddingHorizontal: 22, paddingTop: 12,
   },
-  invalid: { borderColor: '#b42318' },
-  fieldIcon: { width: 20, height: 20, marginHorizontal: 10 },
-  icon: { width: 20, height: 20 },
-  input: { flex: 1, minWidth: 0, minHeight: 54, paddingVertical: 0, paddingRight: 12, color: secondary, fontSize: 16 },
+  brand: { alignItems: 'center', marginBottom: 32 },
+  brandIcon: { width: 80, height: 55 },
+  companyLogo: { width: 220, maxWidth: '100%', height: 95 },
+  pendingLogo: { position: 'absolute', opacity: 0 },
+  brandText: { color: '#075269', fontSize: 37, fontWeight: '800', letterSpacing: -1, lineHeight: 40 },
+  brandAccent: { color: '#079fa4' },
+  title: { color: ink, textAlign: 'center', fontSize: 27, fontWeight: '800', lineHeight: 33 },
+  intro: { color: secondary, textAlign: 'center', fontSize: 16, lineHeight: 23, marginBottom: 24 },
+  fields: { gap: 12 },
+  field: {
+    minHeight: 52, flexDirection: 'row', alignItems: 'center',
+    borderColor: '#dce5e7', borderWidth: 1, borderRadius: 16,
+  },
+  fieldIcon: { width: 19, height: 19, marginHorizontal: 14 },
+  icon: { width: 19, height: 19 },
+  input: { flex: 1, minWidth: 0, minHeight: 50, paddingVertical: 0, paddingRight: 10, color: ink, fontSize: 15 },
   visibility: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  terms: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 20, gap: 12 },
+  dividerText: { color: secondary, fontSize: 13 },
+  submit: { marginTop: 6, minHeight: 46, borderRadius: 16, backgroundColor: '#00a6ad', alignItems: 'center', justifyContent: 'center' },
+  submitText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  divider: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  line: { flex: 1, height: 1, backgroundColor: '#dce5e7' },
+  providers: { marginTop: 10, gap: 8 },
+  provider: {
+    minHeight: 44, paddingHorizontal: 44, paddingVertical: 8, borderWidth: 1, borderColor: '#dce5e7',
+    borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
+  },
+  providerIcon: { position: 'absolute', left: 20, width: 20, height: 20 },
+  providerText: { color: ink, flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  footer: { marginTop: 22, color: ink, textAlign: 'center', fontSize: 14, lineHeight: 21 },
+  link: { color: '#176672', fontWeight: '700' },
+  message: { color: '#b42318', fontSize: 14, marginBottom: 16 },
+  invalid: { borderColor: '#b42318' },
+  terms: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 16, marginBottom: 8, gap: 12 },
   checkbox: {
-    width: 18, height: 18, marginTop: 4, borderWidth: 1, borderColor: '#d5d9e2', borderRadius: 4,
+    width: 18, height: 18, marginTop: 3, borderWidth: 1, borderColor: '#bdccd0', borderRadius: 4,
     alignItems: 'center', justifyContent: 'center',
   },
-  checked: { backgroundColor: '#487fff', borderColor: '#487fff' },
+  checked: { backgroundColor: '#008c91', borderColor: '#008c91' },
   checkIcon: { width: 12, height: 12 },
   termsText: { flex: 1, color: secondary, fontSize: 14, lineHeight: 21 },
-  link: { color: '#008b8b', fontWeight: '600' },
-  submit: {
-    marginTop: 32, minHeight: 55, borderRadius: 12, backgroundColor: '#198b8b',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  submitText: { color: '#071b1b', fontSize: 14, lineHeight: 21 },
-  divider: { marginTop: 32, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  dividerText: { color: secondary, fontSize: 16, lineHeight: 24 },
-  line: { flex: 1, height: 1, backgroundColor: '#d3d8e0' },
-  providers: { marginTop: 32, flexDirection: 'row', gap: 16 },
-  provider: {
-    flex: 1, minHeight: 54, paddingHorizontal: 8, paddingVertical: 8, borderWidth: 1, borderColor: '#e1e5ec',
-    borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 12,
-  },
-  providerText: { color: ink, flexShrink: 1, fontSize: 16, fontWeight: '600' },
-  footer: { marginTop: 32, color: secondary, textAlign: 'center', fontSize: 14, lineHeight: 21 },
-  message: { color: '#b42318', fontSize: 14, marginBottom: 16 },
   success: { color: '#18794e', fontSize: 14, marginBottom: 16 },
   error: { color: '#b42318', fontSize: 14, marginTop: 4 },
+  waves: { position: 'absolute', bottom: 0, left: 0, right: 0 },
 });

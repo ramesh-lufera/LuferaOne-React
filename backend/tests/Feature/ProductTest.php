@@ -24,7 +24,7 @@ class ProductTest extends TestCase
     private function payload(): array
     {
         return [
-            'category_id' => $this->category(), 'name' => 'Starter',
+            'category_id' => $this->category(), 'name' => 'Starter', 'module' => 'Sales',
             'title' => 'Starter product', 'subtitle' => 'Everything you need',
             'description' => 'A full description', 'short_description' => 'A short description',
             'product_image' => UploadedFile::fake()->image('product.png'),
@@ -66,7 +66,7 @@ class ProductTest extends TestCase
         $payload = $this->payload();
         $id = $this->postJson('/api/products', $payload)->assertCreated()->assertJsonPath('page_path', '/products/starter')->json('id');
         $this->assertDatabaseHas('products', ['id' => $id, 'price' => 200, 'tags' => 'software, CRM', 'is_featured' => true]);
-        $this->getJson('/api/products?search=CRM')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.category_name', 'Product');
+        $this->getJson('/api/products?search=CRM')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.category_name', 'Product')->assertJsonPath('data.0.module', 'Sales');
         $page = $this->getJson('/api/products/starter')->assertOk()->assertJsonPath('product.duration_value', 30)
             ->assertJsonPath('product.inclusions', ['Support'])->assertJsonMissingPath('product.product_image_path');
         $this->get($page->json('product.product_image_url'))->assertOk();
@@ -75,6 +75,38 @@ class ProductTest extends TestCase
         $this->postJson('/api/products', $payload)->assertCreated()->assertJsonPath('page_path', '/products/starter-2');
         $this->postJson('/api/products', array_replace($payload, ['name' => 'New']))->assertCreated()->assertJsonPath('page_path', '/products/product-new');
         $this->getJson('/api/products/missing')->assertNotFound();
+    }
+
+    public function test_category_pages_can_include_only_their_assigned_products(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $payload = $this->payload();
+        $otherCategory = DB::table('categories')->insertGetId([
+            'name' => 'Other', 'page_slug' => 'other', 'type' => 'product',
+            'inclusions' => '[]', 'exclusions' => '[]', 'requires_login' => false,
+        ]);
+
+        $this->postJson('/api/products', $payload)->assertCreated();
+        $this->getJson('/api/categories/other?include=packages,products')->assertOk()->assertJsonPath('category.products', []);
+        $this->getJson('/api/external/categories/other?include=products')->assertOk()->assertJsonPath('category.products', []);
+        $this->postJson('/api/products', array_replace($payload, ['category_id' => $otherCategory, 'name' => 'Other Product']))->assertCreated();
+
+        $page = $this->getJson('/api/categories/product?include=packages,products')->assertOk()
+            ->assertJsonCount(1, 'category.products')
+            ->assertJsonPath('category.products.0.name', 'Starter')
+            ->assertJsonPath('category.products.0.page_path', '/products/starter')
+            ->assertJsonPath('category.products.0.duration_value', 30)
+            ->assertJsonMissingPath('category.products.0.product_image_path');
+        $this->get($page->json('category.products.0.product_image_url'))->assertOk();
+        $this->getJson('/api/categories/product')->assertOk()->assertJsonMissingPath('category.products');
+        $this->app['auth']->forgetGuards();
+        $externalPage = $this->getJson('/api/external/categories/product?include=packages,products')->assertOk()
+            ->assertJsonCount(1, 'category.products')
+            ->assertJsonPath('category.products.0.name', 'Starter')
+            ->assertJsonPath('category.products.0.page_path', '/external/products/starter');
+        $this->get($externalPage->json('category.products.0.product_image_url'))->assertOk();
+        $this->getJson('/api/external/categories/product')->assertOk()->assertJsonMissingPath('category.products');
     }
 
     public function test_invalid_product_data_does_not_store_records_or_images(): void
@@ -135,7 +167,32 @@ class ProductTest extends TestCase
         $this->deleteJson('/api/taxes/'.$taxId)->assertUnprocessable();
         $this->app['auth']->forgetGuards();
 
+        $this->getJson('/api/external/categories/product?include=products')->assertOk()
+            ->assertJsonPath('category.products.0.price', null);
         $this->getJson('/api/external/products/starter')->assertOk()->assertJsonPath('product.pricing_locked', true)
             ->assertJsonPath('product.durations', [])->assertJsonPath('product.price', null)->assertJsonPath('product.preview_price', null);
+        DB::table('categories')->where('page_slug', 'product')->update(['requires_login' => true]);
+        $this->getJson('/api/external/categories/product?include=products')->assertUnauthorized();
+        $this->getJson('/api/external/categories/product?include=products&view=page')->assertOk()
+            ->assertJsonPath('category.name', 'Product')
+            ->assertJsonMissingPath('category.products');
+        $this->actingAs(User::factory()->create(), 'sanctum')
+            ->getJson('/api/external/categories/product?include=products&view=page')->assertOk()
+            ->assertJsonPath('category.products.0.price', 200);
+    }
+
+    public function test_product_addons_save_restore_clear_and_reject_self_selection(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $payload = $this->payload();
+        $addon = $this->postJson('/api/products', $payload)->assertCreated()->json('id');
+        $id = $this->postJson('/api/products', array_replace($payload, ['name' => 'Main', 'addon_product_ids' => [$addon]]))->assertCreated()->json('id');
+        $slug = DB::table('products')->where('id', $id)->value('page_slug');
+        $this->getJson('/api/products/'.$slug)->assertOk()->assertJsonPath('product.addon_product_ids', [$addon])->assertJsonPath('product.addon_products.0.id', $addon);
+        $this->getJson('/api/products/options/products')->assertOk();
+        $this->putJson('/api/products/'.$id, array_replace($payload, ['addon_product_ids' => [$id]]))->assertUnprocessable()->assertJsonValidationErrors('addon_product_ids.0');
+        $this->putJson('/api/products/'.$id, array_replace($payload, ['addon_product_ids' => []]))->assertOk();
+        $this->assertDatabaseHas('products', ['id' => $id, 'addon_product_ids' => '[]']);
     }
 }
