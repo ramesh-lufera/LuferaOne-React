@@ -59,3 +59,12 @@ test('invalid record links do not request unrelated data', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Select a subscription');
   expect(api).not.toHaveBeenCalled();
 });
+
+test.each([['unpaid', true], ['not_submitted', false]])('pending order payment availability follows checkout status %s', async (paymentStatus, enabled) => {
+  api.mockResolvedValue({ subscription: { ...record, status: 'pending', stored_status: 'pending', payment_status: paymentStatus } });
+  show();
+  await screen.findByText('1 Month');
+  const button = screen.getByRole('button', { name: 'Record Payment' });
+  if (enabled) expect(button).toBeEnabled();
+  else expect(button).toBeDisabled();
+});

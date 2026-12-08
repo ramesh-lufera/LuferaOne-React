@@ -14,7 +14,8 @@ class SubscriptionTest extends TestCase
 
     private function checkout(User $user, bool $submit = true): array
     {
-        $category = DB::table('categories')->insertGetId(['name' => 'Hosting', 'page_slug' => (string) Str::uuid(), 'type' => 'package', 'inclusions' => '[]', 'exclusions' => '[]', 'requires_login' => false]);
+        $categorySlug = (string) Str::uuid();
+        $category = DB::table('categories')->insertGetId(['name' => 'Hosting', 'page_slug' => $categorySlug, 'type' => 'package', 'inclusions' => '[]', 'exclusions' => '[]', 'requires_login' => false]);
         $slug = 'hosting-'.Str::lower(Str::random(8));
         DB::table('packages')->insert([
             'category_id' => $category, 'module' => 'Sales', 'name' => 'Hosting', 'page_slug' => $slug,
@@ -31,17 +32,52 @@ class SubscriptionTest extends TestCase
             $this->postJson('/api/checkout', $payload)->assertCreated();
         }
 
-        return ['id' => DB::table('subscriptions')->orderByDesc('id')->value('id'), 'payload' => $payload];
+        return ['id' => DB::table('subscriptions')->orderByDesc('id')->value('id'), 'payload' => $payload, 'category_slug' => $categorySlug];
+    }
+ 
+    public function test_category_manage_lists_only_its_saved_package_checkouts_for_the_owner(): void
+    {
+        $owner = User::factory()->create(['role' => 'admin']);
+        $checkout = $this->checkout($owner, false);
+        $path = '/api/categories/'.$checkout['category_slug'].'?include=purchased_packages';
+        $this->postJson('/api/checkout/draft', ['items' => $checkout['payload']['items']])->assertOk();
+        $this->getJson($path)->assertOk()->assertJsonCount(0, 'category.purchased_packages');
+ 
+        $this->postJson('/api/checkout', $checkout['payload'])->assertCreated();
+        $id = DB::table('subscriptions')->value('id');
+        $this->assertDatabaseHas('checkout_requests', ['status' => 'unpaid']);
+        $this->assertDatabaseCount('payments', 0);
+ 
+        $this->getJson($path)->assertOk()->assertJsonCount(1, 'category.purchased_packages')
+            ->assertJsonPath('category.purchased_packages.0.id', $id)
+            ->assertJsonMissingPath('category.purchased_packages.0.business_name')
+            ->assertJsonPath('category.company_full_name', null);
+        DB::table('companies')->insert([
+            'profile_key' => 'shared', 'full_name' => 'Lufera Infotech Pvt. Ltd. (OPC)', 'email' => 'company@example.com',
+            'phone_country_code' => '+91', 'phone_number' => '9876543210', 'country' => 'India', 'state' => 'Tamil Nadu',
+            'city' => 'Chennai', 'zip_code' => '600001', 'address' => 'Main Street', 'gstin' => '33AAAAA0000A1Z5',
+        ]);
+        $this->getJson($path)->assertOk()->assertJsonPath('category.company_full_name', 'Lufera Infotech Pvt. Ltd. (OPC)');
+        DB::table('companies')->where('profile_key', 'shared')->update(['full_name' => 'Updated Company']);
+        $this->getJson($path)->assertOk()->assertJsonPath('category.company_full_name', 'Updated Company');
+        $other = $this->checkout($owner, false);
+        $this->getJson('/api/categories/'.$other['category_slug'].'?include=purchased_packages')
+            ->assertOk()->assertJsonCount(0, 'category.purchased_packages');
+ 
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->getJson($path)->assertOk()->assertJsonCount(0, 'category.purchased_packages');
     }
 
-    public function test_saved_checkout_is_active_and_retries_do_not_duplicate(): void
+    public function test_saved_checkout_is_pending_and_retries_do_not_duplicate(): void
     {
         $saved = $this->checkout(User::factory()->create());
         $this->postJson('/api/checkout', $saved['payload'])->assertOk();
         $this->assertDatabaseCount('subscriptions', 1);
-        $this->getJson('/api/subscriptions?status=active')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.business_name', 'Example Business')->assertJsonPath('data.0.can_resume', false);
-        $this->getJson('/api/subscriptions?status=pending')->assertOk()->assertJsonPath('total', 0);
-        $this->getJson('/api/subscriptions/'.$saved['id'])->assertOk()->assertJsonPath('subscription.payment_status', 'unpaid');
+        $this->getJson('/api/subscriptions?status=pending')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.status', 'pending')->assertJsonPath('data.0.business_name', 'Example Business')->assertJsonPath('data.0.can_resume', false);
+        $this->getJson('/api/subscriptions?status=active')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/subscriptions/'.$saved['id'])->assertOk()->assertJsonPath('subscription.payment_status', 'unpaid')->assertJsonPath('subscription.status_label', 'Pending');
+        $this->postJson('/api/subscriptions/'.$saved['id'].'/payment-invoice')->assertOk();
+        $this->assertDatabaseHas('subscriptions', ['id' => $saved['id'], 'status' => 'pending']);
     }
 
     public function test_cart_draft_stays_pending_until_valid_checkout_is_saved(): void
@@ -60,11 +96,11 @@ class SubscriptionTest extends TestCase
         $this->assertDatabaseHas('subscriptions', ['id' => $id, 'status' => 'pending', 'checkout_request_id' => null]);
         $this->postJson('/api/checkout', $saved['payload'])->assertCreated();
         $this->assertDatabaseCount('subscriptions', 1);
-        $this->getJson('/api/subscriptions?status=pending')->assertOk()->assertJsonPath('total', 0);
-        $this->getJson('/api/subscriptions?status=active')->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->getJson('/api/subscriptions?status=pending')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.can_resume', false);
+        $this->getJson('/api/subscriptions?status=active')->assertOk()->assertJsonPath('total', 0);
     }
 
-    public function test_resumed_draft_activates_same_plan_and_cannot_be_submitted_twice(): void
+    public function test_resumed_draft_keeps_same_pending_plan_and_cannot_be_submitted_twice(): void
     {
         $saved = $this->checkout(User::factory()->create(), false);
         $this->postJson('/api/checkout/draft', ['items' => $saved['payload']['items']])->assertOk();
@@ -73,7 +109,7 @@ class SubscriptionTest extends TestCase
         $payload['resume_subscription_id'] = $id;
         $payload['items'][0]['selected'] = 1;
         $this->postJson('/api/checkout', $payload)->assertCreated();
-        $this->assertDatabaseHas('subscriptions', ['id' => $id, 'status' => 'active', 'duration_unit' => 'year']);
+        $this->assertDatabaseHas('subscriptions', ['id' => $id, 'status' => 'pending', 'duration_unit' => 'year']);
         $this->getJson('/api/subscriptions/'.$id.'/cart')->assertUnprocessable();
         $payload['request_key'] = (string) Str::uuid();
         $this->postJson('/api/checkout', $payload)->assertUnprocessable();
@@ -100,7 +136,11 @@ class SubscriptionTest extends TestCase
     public function test_active_plan_dates_preferences_and_expiration(): void
     {
         $this->travelTo(now('UTC')->setDate(2026, 1, 31)->setTime(10, 0));
-        $saved = $this->checkout(User::factory()->create());
+        $owner = User::factory()->create();
+        $saved = $this->checkout($owner);
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->patchJson('/api/subscriptions/'.$saved['id'], ['action' => 'approve'])->assertOk();
+        $this->actingAs($owner, 'sanctum');
         $this->getJson('/api/subscriptions/'.$saved['id'])->assertOk()->assertJsonPath('subscription.expires_at', '2026-02-28T10:00:00+00:00');
         $this->patchJson('/api/subscriptions/'.$saved['id'], ['action' => 'auto_renewal', 'auto_renewal' => true])->assertOk();
         $this->patchJson('/api/subscriptions/'.$saved['id'], ['action' => 'deactivate'])->assertForbidden();
@@ -124,7 +164,7 @@ class SubscriptionTest extends TestCase
         $saved = $this->checkout($owner);
         $item = $saved['payload']['items'][0];
         $this->postJson('/api/checkout/draft', ['items' => [$item]])->assertOk();
-        $draftId = DB::table('subscriptions')->where('status', 'pending')->value('id');
+        $draftId = DB::table('subscriptions')->whereNull('checkout_request_id')->where('status', 'pending')->value('id');
         $payload = ['kind' => $item['kind'], 'filename' => $item['filename']];
         $this->actingAs(User::factory()->create(), 'sanctum');
         $this->postJson('/api/checkout/remove', $payload)->assertOk();
@@ -133,8 +173,10 @@ class SubscriptionTest extends TestCase
         $this->postJson('/api/checkout/remove', $payload)->assertOk();
         $this->postJson('/api/checkout/remove', $payload)->assertOk();
         $this->assertDatabaseMissing('subscriptions', ['id' => $draftId]);
-        $this->assertDatabaseHas('subscriptions', ['id' => $saved['id'], 'status' => 'active']);
-        $this->getJson('/api/subscriptions?status=pending')->assertOk()->assertJsonPath('total', 0);
+        $this->assertDatabaseHas('subscriptions', ['id' => $saved['id'], 'status' => 'pending']);
+        $this->getJson('/api/subscriptions?status=pending')->assertOk()->assertJsonPath('total', 1);
+        $this->postJson('/api/checkout/remove', $payload + ['subscription_id' => $saved['id']])->assertOk();
+        $this->assertDatabaseHas('subscriptions', ['id' => $saved['id'], 'status' => 'pending']);
     }
 
     public function test_removing_resumed_plan_removes_the_selected_pending_record(): void

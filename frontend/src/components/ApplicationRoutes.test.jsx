@@ -1,3 +1,4 @@
+jest.mock('../pages/SubscriptionUpgradePage', () => function SubscriptionUpgradePageStub() { return <h1>SubscriptionUpgradePage</h1>; });
 jest.mock('../pages/PaymentHistoryPage', () => function PaymentHistoryPageStub() { return <h1>PaymentHistoryPage</h1>; });
 jest.mock('../pages/PaymentDetailsPage', () => function PaymentDetailsPageStub() { return <h1>PaymentDetailsPage</h1>; });
 jest.mock('../pages/OrderSummaryPage', () => function OrderSummaryPageStub() { return <h1>OrderSummaryPage</h1>; });

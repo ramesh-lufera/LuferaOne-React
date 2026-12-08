@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\RoleAccess;
+use App\Services\SubscriptionUpgrades;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -85,16 +86,23 @@ class PaymentController extends Controller
         ]);
         $created = false;
         $payment = DB::transaction(function () use ($request, $data, $invoiceAccess, $subscriptionAccess, &$created): object {
+            $subscription = DB::table('subscriptions')->where('invoice_id', $data['invoice_id'])->lockForUpdate()->first();
             $invoice = DB::table('invoices')->where('id', $data['invoice_id'])->lockForUpdate()->first();
             abort_unless($invoice, 404);
-            $subscription = DB::table('subscriptions')->where('invoice_id', $invoice->id)->first();
             abort_unless($invoiceAccess || ($subscription && ($subscriptionAccess || (int) $subscription->user_id === $request->user()->id)), 403);
+            if ($subscription && DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->exists()) {
+                abort_if($subscription->status === 'cancelled' || $subscription->approval_status === 'rejected', 422, 'This upgrade was cancelled or rejected. Start a new upgrade before recording payment.');
+            }
             $parts = explode('.', (string) $data['amount']);
             $cents = (int) $parts[0] * 100 + (int) str_pad($parts[1] ?? '', 2, '0');
             $hash = hash('sha256', json_encode([$invoice->id, $cents, $data['payment_method'], $data['remarks']], JSON_THROW_ON_ERROR));
             $existing = DB::table('payments')->where('request_id', $data['request_id'])->first();
             if ($existing) {
                 abort_unless((int) $existing->recorded_by === $request->user()->id && hash_equals($existing->request_hash, $hash), 409, 'This payment reference was already used for different details.');
+
+                if ($subscription) {
+                    app(SubscriptionUpgrades::class)->completePayment($subscription->id, $request->user()->id);
+                }
 
                 return $existing;
             }
@@ -107,11 +115,23 @@ class PaymentController extends Controller
                 'paid_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
             $created = true;
+            if ($subscription) {
+                app(SubscriptionUpgrades::class)->completePayment($subscription->id, $request->user()->id);
+            }
 
             return DB::table('payments')->find($id);
         }, 3);
 
-        return response()->json(['message' => 'Payment recorded successfully.', 'payment' => [
+        $subscription = $payment->subscription_id && DB::table('subscription_upgrades')->where('to_subscription_id', $payment->subscription_id)->exists()
+            ? DB::table('subscriptions')->find($payment->subscription_id) : null;
+
+        return response()->json(['message' => 'Payment recorded successfully.', 'subscription' => $subscription ? [
+            'id' => $subscription->id, 'status' => $subscription->status, 'stored_status' => $subscription->status,
+            'approval_status' => $subscription->approval_status,
+            'status_label' => $subscription->approval_status === 'approved' && $subscription->status === 'active' ? 'Approved' : ucfirst($subscription->status),
+            'starts_at' => $subscription->starts_at ? CarbonImmutable::parse($subscription->starts_at, 'UTC')->toIso8601String() : null,
+            'expires_at' => $subscription->expires_at ? CarbonImmutable::parse($subscription->expires_at, 'UTC')->toIso8601String() : null,
+        ] : null, 'payment' => [
             'id' => $payment->id, 'invoice_id' => $payment->invoice_id,
             'amount' => number_format($payment->amount_cents / 100, 2, '.', ''),
             'date' => CarbonImmutable::parse($payment->paid_at, 'UTC')->toIso8601String(), 'payment_method' => $payment->payment_method, 'remarks' => $payment->remarks,

@@ -33,7 +33,7 @@ function PendingActions({ record, onCancel, onSupport }) {
   </>;
 }
 
-function ActivePlanSummary({ detail, onViewMore, onRecordPayment, onInvoice, invoiceBusy, onReview, reviewBusy }) {
+function ActivePlanSummary({ detail, onViewMore, onRecordPayment, onInvoice, invoiceBusy, onReview, reviewBusy, onUpgrade }) {
   const payments = detail.payments || [];
   const addons = (detail.components || []).filter((part) => part.is_addon);
   const period = `${detail.duration_value} ${detail.duration_unit[0].toUpperCase()}${detail.duration_unit.slice(1)}${Number(detail.duration_value) === 1 ? '' : 's'}`;
@@ -51,7 +51,7 @@ function ActivePlanSummary({ detail, onViewMore, onRecordPayment, onInvoice, inv
     <div className="subscription-panel-actions">
       <button type="button" data-theme-exempt className="subscription-panel-button panel-payment" disabled={!(detail.can_record_payment ?? detail.can_manage)} onClick={onRecordPayment}>Record Payment</button>
       <button type="button" data-theme-exempt className="subscription-panel-button panel-renew" disabled title="Renewal is not available yet">Renew</button>
-      <button type="button" data-theme-exempt className="subscription-panel-button panel-upgrade" disabled title="Upgrades are not available yet">Upgrade</button>
+      <button type="button" data-theme-exempt className="subscription-panel-button panel-upgrade" disabled={detail.status !== 'active'} onClick={onUpgrade}>Upgrade</button>
       <button type="button" data-theme-exempt className="subscription-panel-button panel-invoice" disabled={invoiceBusy} onClick={onInvoice}>Invoice</button>
       <button type="button" data-theme-exempt className="subscription-panel-button panel-more" onClick={onViewMore}>View More</button>
     </div>
@@ -96,7 +96,7 @@ function PlansTable({ status, title, refresh, onDetails, onCancel, onSupport }) 
           <td><ModuleTableCell id={`subscription-name-${record.id}`}><button type="button" className="subscription-name-button" aria-label={`View ${record.name} (${record.checkout_reference})`} onClick={() => onDetails(record.id)}>{record.name}</button></ModuleTableCell></td>
           <td><ModuleTableCell id={`subscription-reference-${record.id}`}>{record.invoice_number || record.checkout_reference}</ModuleTableCell></td>
           <td><ModuleTableCell id={`subscription-business-${record.id}`}>{record.business_name || '—'}</ModuleTableCell></td>
-          {pending ? <td className="text-center">{record.can_resume ? <Link className="btn btn-primary subscription-continue" to={`/cart?subscription=${record.id}`}>Continue to Cart</Link> : <span className="text-secondary-light text-sm">Customer checkout</span>}</td>
+          {pending ? <td className="text-center">{record.can_resume ? <Link className="btn btn-primary subscription-continue" to={`/cart?subscription=${record.id}`}>Continue to Cart</Link> : <span className="text-secondary-light text-sm">{record.checkout_reference?.startsWith('CHK-') ? 'Pending approval' : 'Customer checkout'}</span>}</td>
             : <><td>{date(record.expires_at)}</td><td className="text-center">{record.auto_renewal ? 'On' : 'Off'}</td></>}
           <td className="text-center">{pending ? <PendingActions record={record} onCancel={onCancel} onSupport={onSupport} /> : <button className="module-table-action subscription-action" type="button" aria-haspopup="dialog" aria-label={`Details for ${record.name} (${record.checkout_reference})`} onClick={() => onDetails(record.id)}>›</button>}</td>
         </tr>) : <tr><td colSpan={columns.length} className="text-center py-24">{loading ? <span role="status">Loading {title.toLowerCase()}…</span> : error ? 'Plans unavailable.' : 'No data available in table'}</td></tr>}
@@ -143,7 +143,7 @@ export default function SubscriptionsPage() {
   useEffect(() => () => paymentRequest.current?.abort(), []);
   const [detailSection, setDetailSection] = useState(null);
   const [detail, setDetail] = useState(null);
-  const activePanel = detailSection === 'active' || detail?.approval_status === 'rejected';
+  const activePanel = detailSection === 'active' || detail?.approval_status === 'rejected' || (detail?.status === 'pending' && detail?.can_resume === false && detail?.payment_status && detail.payment_status !== 'not_submitted');
   const [error, setError] = useState('');
   const [detailRetry, setDetailRetry] = useState(0);
   const [confirm, setConfirm] = useState(null);
@@ -207,7 +207,7 @@ export default function SubscriptionsPage() {
     finally { if (!controller.signal.aborted) setPaymentInvoiceLoading(false); }
   }
   function paymentSaved(result) {
-    setDetail((current) => ({ ...current, payments: [result.payment, ...(current.payments || [])] }));
+    setDetail((current) => ({ ...current, ...result.subscription, payments: [result.payment, ...(current.payments || [])] }));
     setPaymentNotice(result.message);
     setRefresh((value) => value + 1);
   }
@@ -272,7 +272,7 @@ export default function SubscriptionsPage() {
       <Modal.Body>
         {error && <div className="alert alert-danger" role="alert">{error}{!detail && <button type="button" className="btn btn-sm btn-outline-secondary ms-12" onClick={() => setDetailRetry((value) => value + 1)}>Try again</button>}</div>}
         {paymentNotice && <div className="alert alert-success" role="status">{paymentNotice}</div>}
-        {detail && activePanel && <ActivePlanSummary detail={detail} onReview={update} reviewBusy={saving} onInvoice={openInvoice} invoiceBusy={saving} onRecordPayment={openPayment} onViewMore={() => navigate(`/subscriptions/order-summary?id=${detail.id}`)} />}
+        {detail && activePanel && <ActivePlanSummary detail={detail} onUpgrade={() => navigate(`/subscriptions/upgrade?id=${detail.id}`)} onReview={update} reviewBusy={saving} onInvoice={openInvoice} invoiceBusy={saving} onRecordPayment={openPayment} onViewMore={() => navigate(`/subscriptions/order-summary?id=${detail.id}`)} />}
         {!detail ? !error && <p role="status">Loading subscription…</p> : (!activePanel) && <div id="subscription-expanded-details">
           <h3 className="text-lg">{detail.name}</h3>
           <dl className="subscription-details">

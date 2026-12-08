@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { apiUrl, getToken, clearToken } from '../helper/auth';
 import { canAccessPath } from '../helper/moduleAccess';
 import usePageTabTitle from '../helper/usePageTabTitle';
+import { restoreAccountCart } from '../helper/shoppingCart';
 
 import {
   AccessContext,
@@ -15,7 +16,7 @@ export default function RequireAuth({ allowGuest = false }) {
   const [user, setUser] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const verifiedToken = useRef(null);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const accessDenied = status === 'authenticated' && !canAccessPath(user, pathname);
   usePageTabTitle(accessDenied ? 'Access Denied' : null);
   useEffect(() => {
@@ -42,6 +43,18 @@ export default function RequireAuth({ allowGuest = false }) {
         } else if (response.ok) {
           const data = await response.json();
           if (controller.signal.aborted) return;
+          if (data.user?.id && !isVerifiedSession) {
+            const cartResponse = await fetch(apiUrl + '/checkout/cart', {
+              headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+              signal: controller.signal,
+              cache: 'no-store',
+            });
+            if (!cartResponse.ok) throw new Error('Unable to restore your cart.');
+            const cart = await cartResponse.json();
+            if (controller.signal.aborted) return;
+            if (!Array.isArray(cart.items)) throw new Error('Unable to restore your cart.');
+            restoreAccountCart(data.user.id, cart.items);
+          }
           verifiedToken.current = data.user ? token : null;
           setUser(data.user);
           setStatus(data.user ? 'authenticated' : 'error');
@@ -52,7 +65,7 @@ export default function RequireAuth({ allowGuest = false }) {
       });
     return () => controller.abort();
   }, [attempt, pathname]);
-  if (status === 'unauthenticated') return allowGuest ? <Outlet /> : <Navigate to="/sign-in" replace />;
+  if (status === 'unauthenticated') return allowGuest ? <Outlet /> : <Navigate to={pathname === '/invoice-preview' ? `/sign-in?returnTo=${encodeURIComponent(pathname + search)}` : '/sign-in'} replace />;
   if (status === 'loading') return null;
   if (status === 'error')
     return (

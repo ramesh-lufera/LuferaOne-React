@@ -239,15 +239,15 @@ export default function CurrenciesLayer() {
                 <div className="row g-3">
                   <div className="col-12">
                     <label className="form-label" htmlFor="currency-name">Currency name</label>
-                    <input className="form-control" id="currency-name" name="name" defaultValue={selected?.name} maxLength={80} placeholder="Euro" required />
+                    <input className="form-control" id="currency-name" name="name" defaultValue={selected?.name} maxLength={80} required />
                   </div>
                   <div className="col-12 col-sm-6">
                     <label className="form-label" htmlFor="currency-code">Code</label>
-                    <input className="form-control" id="currency-code" name="code" defaultValue={selected?.code} maxLength={10} placeholder="EUR" required readOnly={selected?.isDefault} />
+                    <input className="form-control" id="currency-code" name="code" defaultValue={selected?.code} maxLength={10} required readOnly={selected?.isDefault} />
                   </div>
                   <div className="col-12 col-sm-6">
                     <label className="form-label" htmlFor="currency-symbol">Symbol</label>
-                    <input className="form-control" id="currency-symbol" name="symbol" defaultValue={selected?.symbol} maxLength={8} placeholder="€" required />
+                    <input className="form-control" id="currency-symbol" name="symbol" defaultValue={selected?.symbol} maxLength={8} required />
                   </div>
                   <div className="col-12 col-sm-6">
                     <label className="form-label" htmlFor="currency-type">Currency type</label>

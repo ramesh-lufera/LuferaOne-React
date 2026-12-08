@@ -1,5 +1,6 @@
 import ApplicationSidebar from './ApplicationSidebar';
 import TopbarProfileImage from '../components/TopbarProfileImage';
+import TopbarCartLink from '../components/TopbarCartLink';
 import { useAccessUser } from '../helper/AccessContext';
 import { signOut } from "../helper/auth";
 /* eslint-disable react/prop-types */
@@ -72,6 +73,7 @@ const MasterLayout = ({ children }) => {
             </div>
             <div className='col-auto'>
               <div className='d-flex flex-wrap align-items-center gap-3'>
+                <TopbarCartLink />
                 {/* ThemeToggleButton */}
                 <ThemeToggleButton />
                 <div className='dropdown'>

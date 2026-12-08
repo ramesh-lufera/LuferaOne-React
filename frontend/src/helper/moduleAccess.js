@@ -33,7 +33,7 @@ export const moduleForPath = (path) => {
 export const canAccessPath = (user, path) => {
   const normalized = normalizePath(path);
   if (publicPaths.includes(normalized)) return true;
-  if (normalized === '/payment-history' || normalized === '/payment-details' || normalized === '/view-profile' || normalized === '/cart' || normalized === '/subscriptions' || normalized === '/subscriptions/order-summary' || normalized === '/invoice-preview') return Boolean(user);
+  if (normalized === '/payment-history' || normalized === '/payment-details' || normalized === '/view-profile' || normalized === '/cart' || normalized === '/subscriptions' || normalized === '/subscriptions/order-summary' || normalized === '/subscriptions/upgrade' || normalized === '/invoice-preview') return Boolean(user);
   if (categoryPath.test(normalized) && selectedCategoryModules(user).length) return true;
   const module = moduleForPath(path);
   return Boolean(

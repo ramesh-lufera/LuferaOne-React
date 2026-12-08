@@ -1,10 +1,11 @@
 /* global jest, test, expect, afterEach */
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import AuthBrandingImage from './AuthBrandingImage';
 import useCompanyBranding from '../helper/useCompanyBranding';
 import SignInLayer from './SignInLayer';
+import RequireAuth from './RequireAuth';
 import { api } from '../services/api';
 import { saveToken } from '../helper/auth';
 
@@ -84,4 +85,40 @@ test('saving a Company profile refreshes the branding without a page reload', as
   await waitFor(() => expect(screen.getByAltText('Company logo')).toHaveAttribute('src', '/old-logo.png'));
   fireEvent(window, new Event('company-branding-updated'));
   await waitFor(() => expect(screen.getByAltText('Company logo')).toHaveAttribute('src', '/new-logo.png'));
+});
+
+
+test.each([
+  ['/invoice-preview?id=42', 'Invoice preview destination'],
+  ['//untrusted.example.test', 'Dashboard destination'],
+])('sign in safely returns to %s', async (returnTo, destination) => {
+  api.mockResolvedValue({ images: {} });
+  window.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ token: 'signed-in-token' }) });
+  render(<MemoryRouter initialEntries={[`/sign-in?returnTo=${encodeURIComponent(returnTo)}`]}>
+    <Routes>
+      <Route path="/sign-in" element={<SignInLayer />} />
+      <Route path="/invoice-preview" element={<h1>Invoice preview destination</h1>} />
+      <Route path="/" element={<h1>Dashboard destination</h1>} />
+    </Routes>
+  </MemoryRouter>);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'customer@example.test' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+  expect(await screen.findByRole('heading', { name: destination })).toBeInTheDocument();
+});
+
+
+function SignInDestination() {
+  const { search } = useLocation();
+  return <p>Return to: {new URLSearchParams(search).get('returnTo')}</p>;
+}
+
+test('invoice email link preserves its invoice through the sign-in redirect', async () => {
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=42']}>
+    <Routes>
+      <Route element={<RequireAuth />}><Route path="/invoice-preview" element={<h1>Invoice</h1>} /></Route>
+      <Route path="/sign-in" element={<SignInDestination />} />
+    </Routes>
+  </MemoryRouter>);
+  expect(await screen.findByText('Return to: /invoice-preview?id=42')).toBeInTheDocument();
 });

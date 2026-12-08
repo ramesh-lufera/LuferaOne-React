@@ -11,7 +11,7 @@ class SubscriptionPlans
     public function save(object $checkout, array $cart, ?int $resumeId = null): void
     {
         $resume = $resumeId ? DB::table('subscriptions')->where('id', $resumeId)->where('user_id', $checkout->user_id)->lockForUpdate()->first() : null;
-        if ($resumeId && (! $resume || $resume->status !== 'pending' || ! in_array($resume->item_key, array_map(fn (array $item): string => $item['kind'].':'.$item['filename'], $cart), true))) {
+        if ($resumeId && (! $resume || $resume->checkout_request_id || $resume->status !== 'pending' || ! in_array($resume->item_key, array_map(fn (array $item): string => $item['kind'].':'.$item['filename'], $cart), true))) {
             throw ValidationException::withMessages(['resume_subscription_id' => 'This pending plan cannot be updated. Return to Subscriptions and try again.']);
         }
         $parts = collect(json_decode($checkout->items, true, flags: JSON_THROW_ON_ERROR))->groupBy('key');
@@ -26,7 +26,7 @@ class SubscriptionPlans
             $start = CarbonImmutable::now('UTC');
             $end = $this->expiration($start, (int) $plan['duration']['value'], $plan['duration']['unit']);
             $fields = [
-                'status' => 'active', 'starts_at' => $start, 'expires_at' => $end,
+                'status' => 'pending', 'starts_at' => $start, 'expires_at' => $end,
                 'checkout_request_id' => $checkout->id, 'user_id' => $checkout->user_id, 'item_key' => $key,
                 'name' => $plan['name'], 'business_name' => $billing['business_name'] ?? $billing['name'],
                 'source_item' => json_encode($item, JSON_THROW_ON_ERROR), 'components' => $components->toJson(),

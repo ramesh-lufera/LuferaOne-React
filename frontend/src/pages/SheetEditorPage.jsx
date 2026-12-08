@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy, sortableKeyboardCoordinates, arrayMove } from '@dnd-kit/sortable';
 import SheetColumnHeader from '../components/SheetColumnHeader';
-import { Modal, Overlay, Popover } from 'react-bootstrap';
-import { DotsThreeVertical, ChatCircle, Paperclip, Bell } from '@phosphor-icons/react';
+import { Modal, Overlay, OverlayTrigger, Popover } from 'react-bootstrap';
+import { DotsThreeVertical, ChatCircle, Paperclip, Bell, PaintBucket, PaintRoller, TextStrikethrough, TextAlignLeft, TextAlignCenter, TextAlignRight, ArrowUUpLeft, ArrowUUpRight } from '@phosphor-icons/react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import MasterLayout from '../masterLayout/MasterLayout';
 import ModulePageHeader from '../components/ModulePageHeader';
@@ -17,6 +17,16 @@ import { api } from '../services/api';
 import usePageTabTitle from '../helper/usePageTabTitle';
 import '../components/Sheets.css';
 
+// eslint-disable-next-line react/prop-types
+function SheetStylePopover({ title, children }) {
+  const id = useId();
+  return <OverlayTrigger trigger={['hover', 'focus']} placement="bottom" delay={{ show: 150, hide: 0 }} transition={false}
+    overlay={<Popover id={`sheet-style-${id}`} className="sheet-style-popover"><Popover.Body>{title}</Popover.Body></Popover>}>
+    {children}
+  </OverlayTrigger>;
+}
+
+const defaultCellFormat = { fontFamily: 'Arial', fontSize: 14, bold: false, italic: false, underline: false, strikethrough: false, color: '#111827', backgroundColor: '#ffffff', textAlign: 'left' };
 const defaultHeaders = ['Tasks', 'Column Field 1', 'Column Field 2', 'Column Field 3'];
 const taskActions = [
   { label: 'More options', icon: DotsThreeVertical },
@@ -54,6 +64,8 @@ export default function SheetEditorPage() {
   const [position, setPosition] = useState(0);
   const [saved, setSaved] = useState('');
   const [active, setActive] = useState([0, 0]);
+  const [formatPainter, setFormatPainter] = useState(false);
+  const copiedFormat = useRef(null);
   const [selected, setSelected] = useState([]);
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
@@ -82,6 +94,7 @@ export default function SheetEditorPage() {
   useEffect(() => {
     if (!validId) return;
     const controller = new AbortController();
+    copiedFormat.current = null; setFormatPainter(false);
     setResizePreview(null); setColumnMenu(null); setColumnDialog(null); setSheet(null); setRowPanel(null); setRowMenu(null); setClipboard(null); setReminderRow(null); setError(''); setMissing(false); setActive([0, 0]); setSelected([]);
     api(`/sheets/${id}`, { signal: controller.signal }).then(({ sheet: record, row_activity }) => {
       if (controller.signal.aborted) return;
@@ -114,6 +127,35 @@ export default function SheetEditorPage() {
     const timer = setTimeout(() => { window.print(); setPrintRow(null); }, 0);
     return () => clearTimeout(timer);
   }, [printRow]);
+  useEffect(() => {
+    if (!formatPainter) return;
+    const cancel = (event) => {
+      if (event.key === 'Escape') {
+        copiedFormat.current = null;
+        setFormatPainter(false);
+      }
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [formatPainter]);
+  function toggleFormatPainter() {
+    if (savingRef.current) return;
+    if (copiedFormat.current) {
+      copiedFormat.current = null;
+      setFormatPainter(false);
+      return;
+    }
+    copiedFormat.current = Object.fromEntries(Object.entries(defaultCellFormat).map(([key, fallback]) => [key, cell[key] ?? fallback]));
+    setFormatPainter(true);
+  }
+  function selectCell(row, column) {
+    setActive([row, column]);
+    if (!copiedFormat.current || savingRef.current || rows[row]?.[0].locked) return;
+    const format = copiedFormat.current;
+    copiedFormat.current = null;
+    setFormatPainter(false);
+    patchCell(format, row, column);
+  }
   function change(next, nextHeaders = headers, nextWidths = columnWidths) {
     const nextHistory = [...history.slice(0, position + 1), next].slice(-100);
     setWidthHistory([...widthHistory.slice(0, position + 1), nextWidths].slice(-100));
@@ -247,7 +289,7 @@ export default function SheetEditorPage() {
     const link = document.createElement('a'); link.href = url; link.download = `${sheet.name}.csv`; link.click(); URL.revokeObjectURL(url);
   }
   if (!validId || missing) return <Navigate to="/404" replace />;
-  return <MasterLayout>
+  return <MasterLayout><div className="sheet-editor-page">
     <ModulePageHeader title={sheet?.name || 'Sheet'} />
     <Modal show={creating} onHide={() => { if (!createPending) setCreating(false); }} centered backdrop={createPending ? 'static' : true} keyboard={!createPending} aria-labelledby="new-sheet-title">
       <Modal.Header closeButton={!createPending}><Modal.Title id="new-sheet-title" as="h1" className="fs-5">Create new sheet</Modal.Title></Modal.Header>
@@ -264,33 +306,36 @@ export default function SheetEditorPage() {
     {error && <div className="alert alert-danger" role="alert">{error} <Link to="/sheets">Back to sheets</Link></div>}
     {rows.some((cells) => cells[0].reminderAt && new Date(cells[0].reminderAt).getTime() <= now) && <div className="alert alert-info" role="status">Due reminders: {rows.flatMap((cells, index) => cells[0].reminderAt && new Date(cells[0].reminderAt).getTime() <= now ? [`Row ${index + 1}${cells[0].reminderNote ? `: ${cells[0].reminderNote}` : ''}`] : []).join(' · ')}</div>}
     {message && <div className="alert alert-success" role="status">{message}</div>}
-    {!sheet ? !error && <p role="status">Loading sheet…</p> : <section className="card p-24 sheet-workspace">
-      <fieldset className="sheet-toolbar" disabled={saving} aria-label="Sheet formatting">
+    {!sheet ? !error && <p role="status">Loading sheet…</p> : <section className={`card sheet-workspace${formatPainter ? ' sheet-format-painting' : ''}`}>
+      <fieldset className="sheet-toolbar sheet-command-toolbar" disabled={saving} aria-label="Sheet actions">
         <details className="sheet-file-menu"><summary>File</summary><div><button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setNewSheetName(''); setCreateError(''); setCreating(true); }}>create</button><button type="button" onClick={save}>Save</button><button type="button" onClick={exportCsv}>Export</button><button type="button" onClick={() => setImporting(true)}>Import</button></div></details>
-        <select aria-label="Font family" value={cell.fontFamily || 'Arial'} onChange={(event) => patchCell({ fontFamily: event.target.value })}>{['Arial', 'Georgia', 'Verdana'].map((font) => <option key={font}>{font}</option>)}</select>
-        <select aria-label="Font size" value={cell.fontSize || 14} onChange={(event) => patchCell({ fontSize: Number(event.target.value) })}>{[12, 14, 16, 18, 24].map((size) => <option key={size}>{size}</option>)}</select>
-        {[['bold', 'B'], ['italic', 'I'], ['underline', 'U']].map(([key, label]) => <button type="button" key={key} aria-label={key} aria-pressed={Boolean(cell[key])} onClick={() => patchCell({ [key]: !cell[key] })}>{label}</button>)}
-        <label className="sheet-color">A<input type="color" aria-label="Text color" value={cell.color || '#111827'} onChange={(event) => patchCell({ color: event.target.value })} /></label>
-        <label className="sheet-color">▨<input type="color" aria-label="Fill color" value={cell.backgroundColor || '#ffffff'} onChange={(event) => patchCell({ backgroundColor: event.target.value })} /></label>
-        {['left', 'center', 'right'].map((align) => <button type="button" key={align} aria-label={`Align ${align}`} aria-pressed={(cell.textAlign || 'left') === align} onClick={() => patchCell({ textAlign: align })}>{align === 'left' ? '≡←' : align === 'right' ? '→≡' : '≡'}</button>)}
-        <button type="button" aria-label="Undo" disabled={position === 0} onClick={() => setPosition(position - 1)}>↶</button>
-        <button type="button" aria-label="Redo" disabled={position === history.length - 1} onClick={() => setPosition(position + 1)}>↷</button>
         <input className="sheet-search" type="search" aria-label="Search sheet cells" placeholder="Search…" value={search} onChange={(event) => setSearch(event.target.value)} />
         <button type="button" className="btn btn-primary" onClick={save}>{saving ? 'Saving…' : 'Save Sheet'}</button>
+      </fieldset>
+      <fieldset className="sheet-toolbar sheet-format-toolbar" disabled={saving} aria-label="Sheet formatting">
+        <SheetStylePopover title="Font family"><select aria-label="Font family" value={cell.fontFamily || 'Arial'} onChange={(event) => patchCell({ fontFamily: event.target.value })}>{['Arial', 'Georgia', 'Verdana'].map((font) => <option key={font}>{font}</option>)}</select></SheetStylePopover>
+        <SheetStylePopover title="Font size"><select aria-label="Font size" value={cell.fontSize || 14} onChange={(event) => patchCell({ fontSize: Number(event.target.value) })}>{[12, 14, 16, 18, 24].map((size) => <option key={size}>{size}</option>)}</select></SheetStylePopover>
+        {[['bold', 'B'], ['italic', 'I'], ['underline', 'U'], ['strikethrough', <TextStrikethrough key="strikethrough-icon" size={18} aria-hidden="true" />]].map(([key, label]) => <SheetStylePopover key={key} title={key[0].toUpperCase() + key.slice(1)}><button type="button" aria-label={key} aria-pressed={Boolean(cell[key])} onClick={() => patchCell({ [key]: !cell[key] })}>{label}</button></SheetStylePopover>)}
+        <SheetStylePopover title="Text color"><label className="sheet-color">A<input type="color" aria-label="Text color" value={cell.color || '#111827'} onChange={(event) => patchCell({ color: event.target.value })} /></label></SheetStylePopover>
+        <SheetStylePopover title="Fill color"><label className="sheet-color"><PaintBucket size={18} aria-hidden="true" /><input type="color" aria-label="Fill color" value={cell.backgroundColor || '#ffffff'} onChange={(event) => patchCell({ backgroundColor: event.target.value })} /></label></SheetStylePopover>
+        {[['left', TextAlignLeft], ['center', TextAlignCenter], ['right', TextAlignRight]].map(([align, AlignIcon]) => <SheetStylePopover key={align} title={`Align ${align}`}><button type="button" aria-label={`Align ${align}`} aria-pressed={(cell.textAlign || 'left') === align} onClick={() => patchCell({ textAlign: align })}><AlignIcon size={18} aria-hidden="true" /></button></SheetStylePopover>)}
+        <SheetStylePopover title="Undo"><button type="button" aria-label="Undo" disabled={position === 0} onClick={() => setPosition(position - 1)}><ArrowUUpLeft size={18} aria-hidden="true" /></button></SheetStylePopover>
+        <SheetStylePopover title="Redo"><button type="button" aria-label="Redo" disabled={position === history.length - 1} onClick={() => setPosition(position + 1)}><ArrowUUpRight size={18} aria-hidden="true" /></button></SheetStylePopover>
+        <SheetStylePopover title="Format Painter"><button type="button" aria-label="Format Painter" aria-pressed={formatPainter} onClick={toggleFormatPainter}><PaintRoller size={18} aria-hidden="true" /></button></SheetStylePopover>
       </fieldset>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={moveColumn}><SortableContext items={headers.map((_, index) => `column-${index}`)} strategy={horizontalListSortingStrategy}><div className="sheet-grid-scroll"><table className="sheet-grid" aria-label={sheet.name} style={{ width: 70 + displayWidths.reduce((sum, width) => sum + width, 0), minWidth: 0 }}>
         <colgroup><col style={{ width: 70 }} />{displayWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
         <thead><tr><th className="sheet-row-number"><input type="checkbox" aria-label="Select all rows" checked={selected.length === rows.length} onChange={(event) => setSelected(event.target.checked ? rows.map((_, index) => index) : [])} /></th>{headers.map((header, index) => <SheetColumnHeader key={index} header={header} index={index} width={displayWidths[index]} onResizePreview={(width) => setResizePreview({ index, width })} onResizeEnd={(width) => { setResizePreview(null); if (width !== columnWidths[index]) change(rows, headers, columnWidths.map((current, ci) => ci === index ? width : current)); }} onResizeCancel={() => setResizePreview(null)} disabled={saving} dragDisabled={columnsLocked} expanded={columnMenu?.index === index} onOptions={(event) => setColumnMenu(columnMenu?.index === index ? null : { index, target: event.currentTarget })} />)}</tr></thead>
         <tbody>{rows.map((cells, ri) => search && !cells.some((item) => (item.value || '').toLowerCase().includes(search.toLowerCase())) ? null : <tr key={cells[0].rowId} className={`${cells[0].locked ? 'sheet-row-locked ' : ''}${clipboard?.cut && clipboard.sourceId === cells[0].rowId ? 'sheet-row-cut' : ''}`}>
           <th scope="row"><input type="checkbox" aria-label={`Select row ${ri + 1}`} checked={selected.includes(ri)} onChange={(event) => setSelected(event.target.checked ? [...selected, ri] : selected.filter((index) => index !== ri))} /> {ri + 1}</th>
-          {cells.map((item, ci) => <td key={ci} className={`${ci === 0 ? 'sheet-task-cell ' : ''}${active[0] === ri && active[1] === ci ? 'sheet-cell-active' : ''}`}><div className={ci === 0 ? 'sheet-task-content' : undefined}><input className={ci === 0 ? 'visually-hidden' : undefined} tabIndex={ci === 0 ? -1 : undefined} aria-label={`${headers[ci]} row ${ri + 1}`} value={item.value || ''} maxLength={2000} disabled={saving || Boolean(cells[0].locked)} onFocus={() => setActive([ri, ci])} onChange={(event) => patchCell({ value: event.target.value }, ri, ci)} style={{ fontFamily: item.fontFamily || 'Arial', fontSize: item.fontSize || 14, fontWeight: item.bold ? 'bold' : 'normal', fontStyle: item.italic ? 'italic' : 'normal', textDecoration: item.underline ? 'underline' : 'none', color: item.color || '#111827', backgroundColor: item.backgroundColor || '#ffffff', textAlign: item.textAlign || 'left' }} />{ci === 0 && <div className="sheet-task-actions" role="group" aria-label={`Task row ${ri + 1} actions`}>
+          {cells.map((item, ci) => <td key={ci} className={`${ci === 0 ? 'sheet-task-cell ' : ''}${active[0] === ri && active[1] === ci ? 'sheet-cell-active' : ''}`}><div className={ci === 0 ? 'sheet-task-content' : undefined}><input className={ci === 0 ? 'visually-hidden' : undefined} tabIndex={ci === 0 ? -1 : undefined} aria-label={`${headers[ci]} row ${ri + 1}`} value={item.value || ''} maxLength={2000} disabled={saving || Boolean(cells[0].locked)} onFocus={() => selectCell(ri, ci)} onClick={() => selectCell(ri, ci)} onChange={(event) => patchCell({ value: event.target.value }, ri, ci)} style={{ fontFamily: item.fontFamily || 'Arial', fontSize: item.fontSize || 14, fontWeight: item.bold ? 'bold' : 'normal', fontStyle: item.italic ? 'italic' : 'normal', textDecoration: [item.underline && 'underline', item.strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none', color: item.color || '#111827', backgroundColor: item.backgroundColor || '#ffffff', textAlign: item.textAlign || 'left' }} />{ci === 0 && <div className="sheet-task-actions" role="group" aria-label={`Task row ${ri + 1} actions`}>
             {taskActions.map(({ label, icon: ActionIcon }) => <button key={label} type="button" className={recordCount(label, cells[0].rowId) > 0 ? 'sheet-task-has-records' : undefined} aria-label={`${label} for task row ${ri + 1}`} title={label === 'Set or manage reminders' && cells[0].reminderAt ? `Reminder: ${new Date(cells[0].reminderAt).toLocaleString()}` : recordCount(label, cells[0].rowId) > 0 ? `${label} (${recordCount(label, cells[0].rowId)})` : label} aria-haspopup={label === 'More options' ? 'menu' : undefined} aria-expanded={label === 'More options' ? rowMenu?.rowId === cells[0].rowId : undefined} disabled={saving} onClick={label === 'More options' ? (event) => setRowMenu(rowMenu?.rowId === cells[0].rowId ? null : { rowId: cells[0].rowId, target: event.currentTarget }) : label === 'Set or manage reminders' ? () => handleRowAction('Reminder', ri) : label === 'Add or view comments' ? () => openRowPanel(ri) : label === 'Add or view attachments' ? () => openRowPanel(ri, 'attachments') : undefined}><ActionIcon size={18} weight={recordCount(label, cells[0].rowId) > 0 ? 'fill' : 'regular'} aria-hidden="true" /></button>)}
           </div>}</div></td>)}
         </tr>)}</tbody>
       </table></div></SortableContext></DndContext>
-      <div className="d-flex gap-3 mt-16 align-items-center flex-wrap"><button type="button" className="btn btn-outline-primary" disabled={saving || rows.length >= 200} onClick={() => change([...rows, blankRow(headers.length)])}>+ Add Row</button>
+      <div className="sheet-workspace-footer"><button type="button" className="btn btn-outline-primary" disabled={saving || rows.length >= 200} onClick={() => change([...rows, blankRow(headers.length)])}>+ Add Row</button>
         {selected.length > 0 && <button type="button" className="btn btn-outline-danger" disabled={saving || selected.some((index) => rows[index]?.[0].locked)} onClick={() => { const remaining = rows.filter((_, index) => !selected.includes(index)); change(remaining.length ? remaining : [blankRow(headers.length)]); setSelected([]); setActive([0, 0]); }}>Remove selected rows</button>}
-        <span className="text-secondary-light" role="status" aria-live="polite">{rows.length} rows · {saving ? 'Saving…' : dirty ? error ? 'Auto-save failed. Use Save Sheet to retry.' : 'Changes pending auto-save…' : 'All changes saved'}</span></div>
+        <span className="text-secondary-light" role="status" aria-live="polite">{formatPainter ? 'Select a cell to apply formatting. Press Escape to cancel.' : <>{rows.length} rows · {saving ? 'Saving…' : dirty ? error ? 'Auto-save failed. Use Save Sheet to retry.' : 'Changes pending auto-save…' : 'All changes saved'}</>}</span></div>
     </section>}
     {columnMenu && <Overlay show target={columnMenu.target} placement="bottom-end" rootClose onHide={() => setColumnMenu(null)} transition={false} popperConfig={{ strategy: 'fixed' }}>
       <Popover id="sheet-column-menu" className="sheet-row-menu"><div role="menu" aria-label="Column options" onKeyDown={(event) => {
@@ -315,7 +360,7 @@ export default function SheetEditorPage() {
     {rowPanel?.type === 'attachments' && <SheetAttachmentsPanel key={`${id}-${rowPanel.rowId}`} sheetId={id} rowId={rowPanel.rowId} rowNumber={rowPanel.rowNumber} onRecordsChange={updateRowActivity} onClose={() => setRowPanel(null)} />}
     {rowMenu && menuIndex >= 0 && <SheetRowMenu target={rowMenu.target} rowNumber={menuIndex + 1} locked={Boolean(rows[menuIndex][0].locked)} canInsert={rows.length < 200} canCut={rows.length > 1} canPaste={Boolean(clipboard && (clipboard.cut ? clipboard.sourceId !== rowMenu.rowId && rows.some((cells) => cells[0].rowId === clipboard.sourceId && !cells[0].locked) : rows.length < 200))} onClose={() => setRowMenu(null)} onAction={(label) => handleRowAction(label, menuIndex)} />}
     {reminderRow && reminderIndex >= 0 && <SheetReminderModal key={reminderRow} rowNumber={reminderIndex + 1} reminderAt={rows[reminderIndex][0].reminderAt} reminderNote={rows[reminderIndex][0].reminderNote} saving={saving} errorMessage={error} onClose={() => setReminderRow(null)} onSave={saveReminder} />}
-    {printRow && createPortal(<section className="sheet-print-row"><h1>{sheet.name} · Row {printRow.number}</h1><table><thead><tr>{headers.map((header, index) => <th key={index}>{header}</th>)}</tr></thead><tbody><tr>{printRow.cells.map((item, index) => <td key={index} style={{ fontWeight: item.bold ? 'bold' : 'normal', fontStyle: item.italic ? 'italic' : 'normal', textDecoration: item.underline ? 'underline' : 'none', color: item.color, backgroundColor: item.backgroundColor, textAlign: item.textAlign, fontFamily: item.fontFamily, fontSize: item.fontSize }}>{item.value}</td>)}</tr></tbody></table></section>, document.body)}
+    {printRow && createPortal(<section className="sheet-print-row"><h1>{sheet.name} · Row {printRow.number}</h1><table><thead><tr>{headers.map((header, index) => <th key={index}>{header}</th>)}</tr></thead><tbody><tr>{printRow.cells.map((item, index) => <td key={index} style={{ fontWeight: item.bold ? 'bold' : 'normal', fontStyle: item.italic ? 'italic' : 'normal', textDecoration: [item.underline && 'underline', item.strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none', color: item.color, backgroundColor: item.backgroundColor, textAlign: item.textAlign, fontFamily: item.fontFamily, fontSize: item.fontSize }}>{item.value}</td>)}</tr></tbody></table></section>, document.body)}
     {importing && <SheetImportModal onClose={() => setImporting(false)} beforeImport={async () => !dirty || await save()} onImported={(record) => { setImporting(false); navigate(`/sheet?id=${record.id}`); }} />}
-  </MasterLayout>;
+  </div></MasterLayout>;
 }

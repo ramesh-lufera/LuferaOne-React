@@ -6,7 +6,7 @@ import './RecordPaymentModal.css';
 
 const defaultPaymentMethods = ['Bank Transfer', 'Direct Pay', 'PayPal'];
 
-export default function RecordPaymentModal({ show, onHide, invoiceNumber = '', invoiceId, invoiceLoading = false, invoiceError = '', onRetryInvoice, onSave, onSaved, paymentMethods = defaultPaymentMethods }) {
+export default function RecordPaymentModal({ show, onHide, invoiceNumber = '', invoiceId, invoiceLoading = false, invoiceError = '', onRetryInvoice, onSave, onSaved, paymentMethods = defaultPaymentMethods, currencySymbol = '' }) {
   const id = useId();
   const pending = useRef(false);
   const attempt = useRef(null);
@@ -62,7 +62,7 @@ export default function RecordPaymentModal({ show, onHide, invoiceNumber = '', i
         <fieldset className="record-payment-fields" disabled={saving || invoiceLoading || Boolean(invoiceError)}>
           <div><label className="form-label" htmlFor={`${id}-invoice`}>Invoice No: <span className="text-danger">*</span></label><input id={`${id}-invoice`} className="form-control record-payment-invoice" name="invoice_number" value={invoiceNumber} placeholder={invoiceLoading ? 'Loading invoice…' : 'Not issued'} readOnly required /></div>
           <div><label className="form-label" htmlFor={`${id}-method`}>Payment Method <span className="text-danger">*</span></label><select id={`${id}-method`} className={`form-select${errors.payment_method ? ' is-invalid' : ''}`} name="payment_method" required value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} aria-invalid={Boolean(errors.payment_method)}><option value="" disabled>Select payment method</option>{paymentMethods.map((method) => <option value={method} key={method}>{method}</option>)}</select>{errors.payment_method && <div className="invalid-feedback">{errors.payment_method[0]}</div>}</div>
-          <div><label className="form-label" htmlFor={`${id}-amount`}>Enter Amount <span className="text-danger">*</span></label><input id={`${id}-amount`} className={`form-control${errors.amount ? ' is-invalid' : ''}`} name="amount" type="number" inputMode="decimal" min="0.01" max="99999999.99" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} aria-invalid={Boolean(errors.amount)} />{errors.amount && <div className="invalid-feedback">{errors.amount[0]}</div>}</div>
+          <div><label className="form-label" htmlFor={`${id}-amount`}>Enter Amount{currencySymbol ? ` (${currencySymbol})` : ''} <span className="text-danger">*</span></label><input id={`${id}-amount`} className={`form-control${errors.amount ? ' is-invalid' : ''}`} name="amount" type="number" inputMode="decimal" min="0.01" max="99999999.99" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} aria-invalid={Boolean(errors.amount)} />{errors.amount && <div className="invalid-feedback">{errors.amount[0]}</div>}</div>
           <div><label className="form-label" htmlFor={`${id}-remarks`}>Remarks <span className="text-danger">*</span></label><input id={`${id}-remarks`} className={`form-control${errors.remarks ? ' is-invalid' : ''}`} name="remarks" required maxLength={2000} pattern=".*\S.*" value={remarks} onChange={(event) => setRemarks(event.target.value)} aria-invalid={Boolean(errors.remarks)} />{errors.remarks && <div className="invalid-feedback">{errors.remarks[0]}</div>}</div>
         </fieldset>
         {!onSave && <p className="record-payment-availability text-secondary-light text-sm" role="status">Payment saving is not enabled yet.</p>}

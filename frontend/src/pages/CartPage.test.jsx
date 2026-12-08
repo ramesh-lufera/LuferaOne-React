@@ -2,14 +2,20 @@ import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-li
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import CartPage from './CartPage';
-import { api } from '../services/api';
+import { api, mockRequests } from '../services/api';
 jest.mock('../masterLayout/MasterLayout', () => function LayoutStub({ children }) { return <div data-testid="shared-layout">{children}</div>; });
 jest.mock('@iconify/react', () => ({ Icon: () => null }));
-jest.mock('../services/api', () => ({ api: jest.fn() }));
+jest.mock('../services/api', () => {
+  const mockRequests = jest.fn();
+  return { mockRequests, api: jest.fn((path, ...args) => path === '/currencies/active'
+    ? Promise.resolve({ currency: { code: 'USD', symbol: '$' } })
+    : mockRequests(path, ...args)) };
+});
 jest.mock('uuid', () => ({ v4: () => '11111111-1111-4111-8111-111111111111' }));
+beforeEach(() => { api.mockImplementation((path, ...args) => path === '/currencies/active' ? Promise.resolve({ currency: { code: 'USD', symbol: '$' } }) : mockRequests(path, ...args)); });
 afterEach(() => { cleanup(); jest.clearAllMocks(); localStorage.clear(); });
 test('loads selected term, updates totals and removes the item', async () => {
-  api.mockResolvedValue({ package: { name: 'Starter Hosting', durations: [
+  mockRequests.mockResolvedValue({ package: { name: 'Starter Hosting', durations: [
     { value: 1, unit: 'month', price: '549', preview_price: '599' },
     { value: 1, unit: 'year', price: '2508', preview_price: '5460' },
   ] } });
@@ -19,7 +25,7 @@ test('loads selected term, updates totals and removes the item', async () => {
   expect(screen.getByRole('button', { name: /1 year/ })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: /1 month/ }));
   expect(screen.getByText('1 month plan')).toBeInTheDocument();
-  expect(within(screen.getByText('Item Total:').parentElement).getByText('₹549.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Item Total:').parentElement).getByText('$549.00')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', { name: /PayPal/ }));
   expect(screen.getByRole('radio', { name: /PayPal/ })).toBeChecked();
   expect(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' })).toBeEnabled();
@@ -30,38 +36,63 @@ test('direct empty cart does not request a catalog item', () => {
   render(<MemoryRouter initialEntries={['/cart']}><CartPage /></MemoryRouter>);
   expect(screen.getByTestId('shared-layout')).toBeInTheDocument();
   expect(screen.getByText('Your cart is empty')).toBeInTheDocument();
-  expect(api).not.toHaveBeenCalled();
+  expect(mockRequests).not.toHaveBeenCalled();
 });
 
+test('checks out a customer purchase with prefilled billing through the standard cart', async () => {
+  const item = { kind: 'packages', filename: 'hosting', selected: 1, addonIds: [] };
+  const billing = {
+    name: 'Customer', email: 'customer@example.com', phone: '9876543210', address: '1 Main Street',
+    city: 'Chennai', postal_code: '600001', country: 'India',
+  };
+  api.mockImplementation(async (path) => {
+    if (path === '/checkout') return { checkout: { reference: 'CUSTOMER-1', total: '200.00', payment_method: 'PayPal' } };
+    return { package: { name: 'Hosting', durations: [
+      { value: 1, unit: 'month', price: '100' }, { value: 1, unit: 'year', price: '200' },
+    ] } };
+  });
+  render(<MemoryRouter initialEntries={[{
+    pathname: '/cart', state: { customerPurchase: { id: 'customer-order', customerId: 42, entries: [item], billing } },
+  }]}><CartPage /></MemoryRouter>);
+  await screen.findByRole('heading', { name: 'Hosting' });
+  expect(screen.getByText('1 year plan')).toBeInTheDocument();
+  expect(screen.getByLabelText('Email')).toHaveValue(billing.email);
+  fireEvent.click(screen.getByRole('radio', { name: 'PayPal' }));
+  fireEvent.click(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' }));
+  await screen.findByText(/Reference: CUSTOMER-1/);
+  const [, options] = api.mock.calls.find(([path]) => path === '/checkout');
+  expect(JSON.parse(options.body)).toMatchObject({ items: [item], billing, payment_method: 'PayPal', customer_id: 42 });
+});
+ 
 test.each([
-  ['exclusive', '100.00', '18.00', '118.00', '₹118.00'],
-  ['inclusive', '84.75', '15.25', '100.00', '₹100.00'],
+  ['exclusive', '100.00', '18.00', '118.00', '$118.00'],
+  ['inclusive', '84.75', '15.25', '100.00', '$100.00'],
 ])('uses package %s tax and updates it when the term changes', async (type, base, tax, total, displayedTotal) => {
-  api.mockResolvedValue({ package: { name: 'Taxed Hosting', tax: { name: 'GST', rate: '18.00', type }, durations: [
+  mockRequests.mockResolvedValue({ package: { name: 'Taxed Hosting', tax: { name: 'GST', rate: '18.00', type }, durations: [
     { value: 1, unit: 'month', price: '100', base_amount: base, tax_amount: tax, total_amount: total },
     { value: 1, unit: 'year', price: '200', base_amount: String(Number(base) * 2), tax_amount: String(Number(tax) * 2), total_amount: String(Number(total) * 2) },
   ] } });
   render(<MemoryRouter initialEntries={['/cart?type=package&item=taxed']}><CartPage /></MemoryRouter>);
   await screen.findByText('Taxed Hosting');
   const taxLine = screen.getByText(type === 'inclusive' ? 'Tax: GST (18%, included):' : 'Tax: GST (18%):').parentElement;
-  expect(within(taxLine).getByText(`₹${tax}`)).toBeInTheDocument();
+  expect(within(taxLine).getByText(`$${tax}`)).toBeInTheDocument();
   const totalLine = screen.getByText('Grand Total:').parentElement;
   expect(within(totalLine).getByText(displayedTotal)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /1 year/ }));
-  expect(within(taxLine).getByText(`₹${(Number(tax) * 2).toFixed(2)}`)).toBeInTheDocument();
-  expect(within(totalLine).getByText(`₹${(Number(total) * 2).toFixed(2)}`)).toBeInTheDocument();
+  expect(within(taxLine).getByText(`$${(Number(tax) * 2).toFixed(2)}`)).toBeInTheDocument();
+  expect(within(totalLine).getByText(`$${(Number(total) * 2).toFixed(2)}`)).toBeInTheDocument();
 });
 
 test('does not add tax when the package has no applied tax', async () => {
-  api.mockResolvedValue({ package: { name: 'Untaxed Hosting', tax: null, durations: [{ value: 1, unit: 'month', price: '100' }] } });
+  mockRequests.mockResolvedValue({ package: { name: 'Untaxed Hosting', tax: null, durations: [{ value: 1, unit: 'month', price: '100' }] } });
   render(<MemoryRouter initialEntries={['/cart?type=package&item=untaxed']}><CartPage /></MemoryRouter>);
   await screen.findByText('Untaxed Hosting');
-  expect(within(screen.getByText('Tax: Tax:').parentElement).getByText('₹0.00')).toBeInTheDocument();
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹100.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Tax: Tax:').parentElement).getByText('$0.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$100.00')).toBeInTheDocument();
 });
 
 test('persists multiple packages, their terms and tax-inclusive grand total across navigation', async () => {
-  api.mockImplementation((path) => Promise.resolve({ package: path.endsWith('/first') ? {
+  mockRequests.mockImplementation((path) => Promise.resolve({ package: path.endsWith('/first') ? {
     name: 'First Package', tax: { name: 'GST', rate: '18', type: 'exclusive' }, durations: [
       { value: 1, unit: 'month', price: '100', base_amount: '100', tax_amount: '18', total_amount: '118' },
       { value: 1, unit: 'year', price: '200', base_amount: '200', tax_amount: '36', total_amount: '236' },
@@ -75,17 +106,17 @@ test('persists multiple packages, their terms and tax-inclusive grand total acro
   view = open('/cart?type=package&item=second');
   await screen.findByRole('heading', { name: 'Second Package' });
   await screen.findByRole('heading', { name: 'First Package' });
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹286.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$286.00')).toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: 'First Package' })).getByRole('button', { name: /1 year/ })).toHaveAttribute('aria-pressed', 'true');
   view.unmount();
   view = open('/cart');
   await screen.findByRole('heading', { name: 'First Package' });
   await screen.findByRole('heading', { name: 'Second Package' });
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹286.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$286.00')).toBeInTheDocument();
   fireEvent.click(within(screen.getByRole('region', { name: 'First Package' })).getByRole('button', { name: /1 month/ }));
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹168.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$168.00')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Remove First Package from cart' }));
-  await waitFor(() => expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹50.00')).toBeInTheDocument());
+  await waitFor(() => expect(within(screen.getByText('Grand Total:').parentElement).getByText('$50.00')).toBeInTheDocument());
   view.unmount();
   open('/cart');
   await screen.findByRole('heading', { name: 'Second Package' });
@@ -93,7 +124,7 @@ test('persists multiple packages, their terms and tax-inclusive grand total acro
 });
 
 test('adding the same package updates its term without duplicating it', async () => {
-  api.mockResolvedValue({ package: { name: 'Hosting', durations: [
+  mockRequests.mockResolvedValue({ package: { name: 'Hosting', durations: [
     { value: 1, unit: 'month', price: '100' }, { value: 1, unit: 'year', price: '200' },
   ] } });
   const first = render(<MemoryRouter initialEntries={['/cart?item=hosting']}><CartPage /></MemoryRouter>);
@@ -102,7 +133,7 @@ test('adding the same package updates its term without duplicating it', async ()
   render(<MemoryRouter initialEntries={['/cart?item=hosting&term=1']}><CartPage /></MemoryRouter>);
   await screen.findByRole('heading', { name: 'Hosting' });
   expect(screen.getAllByRole('region', { name: 'Hosting' })).toHaveLength(1);
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹200.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$200.00')).toBeInTheDocument();
 });
 
 test('does not show a partial grand total when a saved package fails to load', async () => {
@@ -110,7 +141,7 @@ test('does not show a partial grand total when a saved package fails to load', a
     { kind: 'packages', filename: 'missing', selected: 0 },
     { kind: 'packages', filename: 'available', selected: 0 },
   ]));
-  api.mockImplementation((path) => path.endsWith('/missing') ? Promise.reject(new Error('Not found')) : Promise.resolve({ package: { name: 'Available Package', durations: [{ price: '100', value: 1, unit: 'month' }] } }));
+  mockRequests.mockImplementation((path) => path.endsWith('/missing') ? Promise.reject(new Error('Not found')) : Promise.resolve({ package: { name: 'Available Package', durations: [{ price: '100', value: 1, unit: 'month' }] } }));
   render(<MemoryRouter initialEntries={['/cart']}><CartPage /></MemoryRouter>);
   await screen.findByRole('alert');
   await screen.findByRole('heading', { name: 'Available Package' });
@@ -118,20 +149,20 @@ test('does not show a partial grand total when a saved package fails to load', a
 });
 
 test.each(['packages', 'products'])('selects add-ons for %s and persists their tax-inclusive totals', async (kind) => {
-  api.mockResolvedValue({ [kind === 'packages' ? 'package' : 'product']: { name: 'Hosting', durations: [{ value: 1, unit: 'month', price: '100' }],
+  mockRequests.mockResolvedValue({ [kind === 'packages' ? 'package' : 'product']: { name: 'Hosting', durations: [{ value: 1, unit: 'month', price: '100' }],
     addon_products: [{ id: 7, name: 'Backup', price: '50', total_amount: '59', duration_value: 1, duration_unit: 'month' }],
   } });
   const open = () => render(<MemoryRouter initialEntries={['/cart']}><CartPage /></MemoryRouter>);
   localStorage.setItem('lufera-shopping-cart', JSON.stringify([{ kind, filename: 'hosting', selected: 0 }]));
   const view = open();
   fireEvent.click(await screen.findByRole('checkbox'));
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹159.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$159.00')).toBeInTheDocument();
   expect(screen.getByText('Add-on: Backup')).toBeInTheDocument();
   view.unmount();
   open();
   expect(await screen.findByRole('checkbox')).toBeChecked();
   fireEvent.click(screen.getByRole('checkbox'));
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹100.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$100.00')).toBeInTheDocument();
 });
 
 const fillBilling = () => {
@@ -141,7 +172,7 @@ const fillBilling = () => {
 };
 
 test('applies a promo to eligible items, updates the total and clears it when the cart changes', async () => {
-  api.mockImplementation((path) => Promise.resolve(path === '/checkout/quote' ? { quote: {
+  mockRequests.mockImplementation((path) => Promise.resolve(path === '/checkout/quote' ? { quote: {
     promo_code: 'SAVE10', subtotal: '100.00', discount: '10.00', total: '90.00',
     items: [{ key: 'packages:hosting', discount: '10.00', total: '90.00' }],
   } } : { package: { name: 'Hosting', durations: [{ value: 1, unit: 'month', price: '100' }, { value: 1, unit: 'year', price: '200' }] } }));
@@ -150,15 +181,15 @@ test('applies a promo to eligible items, updates the total and clears it when th
   fireEvent.change(screen.getByLabelText('Promo code'), { target: { value: 'SAVE10' } });
   fireEvent.click(screen.getByRole('button', { name: 'APPLY' }));
   await screen.findByText(/SAVE10 applied to eligible items/);
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹90.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$90.00')).toBeInTheDocument();
   expect(JSON.parse(api.mock.calls.find(([path]) => path === '/checkout/quote')[1].body).promo_code).toBe('SAVE10');
   fireEvent.click(screen.getByRole('button', { name: /1 year/ }));
   expect(screen.getByRole('alert')).toHaveTextContent('Apply the promo code again');
-  expect(within(screen.getByText('Grand Total:').parentElement).getByText('₹200.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('$200.00')).toBeInTheDocument();
 });
 
 test('shows invalid promo errors and saves billing and method without payment processing', async () => {
-  api.mockImplementation((path) => {
+  mockRequests.mockImplementation((path) => {
     if (path === '/checkout/quote') return Promise.reject(Object.assign(new Error('Invalid'), { errors: { promo_code: ['This code does not apply.'] } }));
     if (path === '/checkout') return Promise.resolve({ checkout: { reference: 'CHECKOUT-1', status: 'unpaid', payment_method: 'PayPal', total: '100.00' } });
     return Promise.resolve({ package: { name: 'Hosting', durations: [{ value: 1, unit: 'week', price: '100' }] } });
@@ -185,7 +216,7 @@ test('shows invalid promo errors and saves billing and method without payment pr
 
 test('retains billing details and uses the same request key when retrying a failed save', async () => {
   let saves = 0;
-  api.mockImplementation((path) => {
+  mockRequests.mockImplementation((path) => {
     if (path === '/checkout') {
       saves += 1;
       return saves === 1 ? Promise.reject(new Error('Please retry.')) : Promise.resolve({ checkout: { reference: 'RETRY-1', total: '100', payment_method: 'Bank Transfer' } });
@@ -205,7 +236,7 @@ test('retains billing details and uses the same request key when retrying a fail
 });
 
 test('continues a saved pending subscription with billing details and saves the same plan', async () => {
-  api.mockImplementation((path) => {
+  mockRequests.mockImplementation((path) => {
     if (path === '/subscriptions/7/cart') return Promise.resolve({ item: { kind: 'packages', filename: 'hosting', selected: 0, addonIds: [] }, billing: { name: 'Customer', business_name: 'Example Business', email: 'customer@example.com', phone: '9876543210', address: '1 Main Street', city: 'Chennai', postal_code: '600001', country: 'India' }, payment_method: 'Direct Pay', promo_code: null });
     if (path === '/checkout') return Promise.resolve({ checkout: { reference: 'RESUMED-1', total: '100.00', payment_method: 'Direct Pay' } });
     return Promise.resolve({ package: { name: 'Hosting', durations: [{ value: 1, unit: 'month', price: '100' }] } });
@@ -221,7 +252,7 @@ test('continues a saved pending subscription with billing details and saves the 
 
 test('removing a resumed plan clears the cart and its pending subscription', async () => {
   const item = { kind: 'products', filename: 'backup', selected: 0 };
-  api.mockImplementation((path) => {
+  mockRequests.mockImplementation((path) => {
     if (path === '/subscriptions/42/cart') return Promise.resolve({ item, billing: {}, payment_method: 'Bank Transfer' });
     if (path === '/external/products/backup') return Promise.resolve({ product: { name: 'Backup', price: '50', duration_value: 1, duration_unit: 'month' } });
     return Promise.resolve({});
@@ -236,7 +267,7 @@ test('removing a resumed plan clears the cart and its pending subscription', asy
 
 test('a failed pending-plan removal keeps the cart item available for retry', async () => {
   localStorage.setItem('lufera-shopping-cart', JSON.stringify([{ kind: 'packages', filename: 'hosting', selected: 0 }]));
-  api.mockImplementation((path) => {
+  mockRequests.mockImplementation((path) => {
     if (path === '/checkout/remove') return Promise.reject(new Error('Unable to remove pending plan.'));
     return Promise.resolve({ package: { name: 'Hosting', durations: [{ value: 1, unit: 'month', price: '100' }] } });
   });
@@ -248,7 +279,7 @@ test('a failed pending-plan removal keeps the cart item available for retry', as
 });
 
 test('bank transfer shows saved bank details and hides them for other payment methods', async () => {
-  api.mockImplementation((path) => Promise.resolve(path === '/checkout/bank-details' ? { bank_details: { bank_name: 'HDFC', account_name: 'Example Business', account_number: '00123456789', branch: 'Trichy', ifsc_code: 'HDFC0001234' } } : { product: { name: 'Hosting', price: '100', duration_value: 1, duration_unit: 'month' } }));
+  mockRequests.mockImplementation((path) => Promise.resolve(path === '/checkout/bank-details' ? { bank_details: { bank_name: 'HDFC', account_name: 'Example Business', account_number: '00123456789', branch: 'Trichy', ifsc_code: 'HDFC0001234' } } : { product: { name: 'Hosting', price: '100', duration_value: 1, duration_unit: 'month' } }));
   localStorage.setItem('lufera-shopping-cart', JSON.stringify([{ kind: 'products', filename: 'hosting', selected: 0 }]));
   render(<MemoryRouter initialEntries={['/cart']}><CartPage /></MemoryRouter>);
   expect(await screen.findByRole('table', { name: 'Bank account details' })).toBeInTheDocument();
@@ -256,4 +287,62 @@ test('bank transfer shows saved bank details and hides them for other payment me
   expect(screen.queryByRole('table', { name: 'Bank account details' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', { name: 'Bank Transfer' }));
   expect(await screen.findByText('00123456789')).toBeInTheDocument();
+});
+
+test('uses the configured symbol throughout the cart and saved confirmation', async () => {
+  api.mockImplementation((path, ...args) => path === '/currencies/active' ? Promise.resolve({ currency: { code: 'EUR', symbol: '€' } }) : mockRequests(path, ...args));
+  mockRequests.mockImplementation((path) => {
+    if (path === '/checkout/quote') return Promise.resolve({ quote: { promo_code: 'SAVE10', subtotal: '177', discount: '10', total: '167', items: [{ key: 'packages:hosting', discount: '10', total: '167' }] } });
+    if (path === '/checkout') return Promise.resolve({ checkout: { reference: 'EURO-1', total: '167', payment_method: 'Bank Transfer' } });
+    return Promise.resolve({ package: { name: 'Euro Hosting', tax: { name: 'VAT', rate: '18', type: 'exclusive' }, durations: [
+      { value: 1, unit: 'month', price: '100', preview_price: '150', base_amount: '100', tax_amount: '18', total_amount: '118' },
+      { value: 1, unit: 'year', price: '200', preview_price: '250', base_amount: '200', tax_amount: '36', total_amount: '236' },
+    ], addon_products: [{ id: 7, name: 'Backup', price: '50', total_amount: '59', duration_value: 1, duration_unit: 'month' }] } });
+  });
+  const { container } = render(<MemoryRouter initialEntries={['/cart?item=hosting']}><CartPage /></MemoryRouter>);
+  await screen.findByRole('heading', { name: 'Euro Hosting' });
+  expect(screen.getByRole('button', { name: /1 month/ })).toHaveTextContent('€100.00€150.00');
+  expect(screen.getByText('€59.00')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(within(screen.getByText('Tax: VAT (18%):').parentElement).getByText('€18.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('€177.00')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Promo code'), { target: { value: 'SAVE10' } });
+  fireEvent.click(screen.getByRole('button', { name: 'APPLY' }));
+  await screen.findByText(/SAVE10 applied/);
+  expect(within(screen.getByText('Promo: SAVE10').parentElement).getByText('−€10.00')).toBeInTheDocument();
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('€167.00')).toBeInTheDocument();
+  fillBilling();
+  fireEvent.click(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' }));
+  expect(await screen.findByText(/Reference: EURO-1/)).toHaveTextContent('Total: €167.00');
+  expect(container).not.toHaveTextContent('₹');
+  expect(container).not.toHaveTextContent('$');
+});
+
+test('retries currency loading without displaying a hardcoded symbol', async () => {
+  let attempts = 0;
+  api.mockImplementation((path, ...args) => path !== '/currencies/active' ? mockRequests(path, ...args) : ++attempts === 1 ? Promise.reject(new Error('Currency unavailable')) : Promise.resolve({ currency: { code: 'USD', symbol: '$' } }));
+  mockRequests.mockResolvedValue({ package: { name: 'Hosting', price: '100' } });
+  render(<MemoryRouter initialEntries={['/cart?item=hosting']}><CartPage /></MemoryRouter>);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the active currency');
+  expect(within(screen.getByText('Grand Total:').parentElement).getByText('—')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(within(screen.getByText('Grand Total:').parentElement).getByText('$100.00')).toBeInTheDocument());
+});
+
+test('finishes account cart writes before checkout so a late draft cannot restore checked-out items', async () => {
+  let finishDraft;
+  mockRequests.mockImplementation((path) => {
+    if (path === '/checkout/draft') return new Promise((resolve) => { finishDraft = resolve; });
+    if (path === '/checkout') return Promise.resolve({ checkout: { reference: 'ORDERED-1', total: '100', payment_method: 'Bank Transfer' } });
+    return Promise.resolve({ package: { name: 'Hosting', price: '100' } });
+  });
+  render(<MemoryRouter initialEntries={['/cart?item=hosting']}><CartPage /></MemoryRouter>);
+  await screen.findByRole('heading', { name: 'Hosting' });
+  await waitFor(() => expect(finishDraft).toBeDefined());
+  expect(api.mock.calls.find(([path]) => path === '/checkout/draft')[1]).not.toHaveProperty('signal');
+  fillBilling();
+  fireEvent.click(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' }));
+  expect(api.mock.calls.some(([path]) => path === '/checkout')).toBe(false);
+  finishDraft({});
+  await screen.findByText(/Reference: ORDERED-1/);
 });

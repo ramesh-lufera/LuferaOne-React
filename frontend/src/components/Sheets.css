@@ -7,9 +7,9 @@
 .sheet-mini-grid span { height: 10px; border-right: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; background: white; }
 .sheet-mini-grid span:nth-child(-n+6), .sheet-mini-grid span:nth-child(6n+1) { background: #f0f2f4; }
 .sheet-card-body { padding: 22px; overflow-wrap: anywhere; }
-.sheet-card-body h5 { font-size: 23px; line-height: 1.35; margin-bottom: 16px; }
+.sheet-card-body h5 { font-size: 23px !important; line-height: 1.35; margin-bottom: 6px; }
 .sheet-card-body p, .sheet-card-body strong { font-size: 14px; color: var(--text-secondary-light); }
-.sheet-file-icon { display: grid; place-items: center; width: 44px; height: 44px; background: var(--module-theme-focus, #d8e6e7); color: var(--module-theme-main, #1d8b8d); border-radius: 8px; font-size: 26px; }
+.sheet-file-icon { display: grid; place-items: center; width: 44px; height: 44px; background: var(--module-theme-focus, #d8e6e7); color: var(--module-theme-main, #1d8b8d); border-radius: 8px; font-size: 26px;margin: -40px 0px 10px;}
 .sheet-toolbar { border: 0; padding: 0; margin: 0 0 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .sheet-toolbar > button:not(.btn), .sheet-toolbar select, .sheet-color { border: 1px solid var(--neutral-300); border-radius: 4px; background: var(--white); color: var(--text-primary-light); min-height: 36px; padding: 5px 12px; }
 .sheet-toolbar [aria-pressed=true] { background: var(--module-theme-focus, #d8e6e7) !important; }
@@ -111,3 +111,47 @@
 .sheet-column-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; z-index: 4; }
 .sheet-column-resize:hover, .sheet-column-resize:focus-visible { background: var(--module-theme-main, #1d8b8d); outline: none; }
 .sheet-column-resize:disabled { cursor: default; }
+.sheet-id { margin-top: -25px; }
+/* Compact editor spacing, with scrolling contained inside the grid. */
+.sheet-editor-page { display: flex; flex-direction: column; gap: 8px; height: calc(100dvh - 160px); min-height: 480px; min-width: 0; }
+.sheet-editor-page > .d-grid { margin-bottom: 0 !important; min-height: 40px; flex-shrink: 0; }
+.sheet-editor-page > .alert { margin-bottom: 0; flex-shrink: 0; }
+.sheet-editor-page .sheet-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; border: 1px solid #e0e4ef; border-radius: 8px; overflow: hidden; }
+.sheet-editor-page .sheet-toolbar { flex-shrink: 0; gap: 4px; min-height: 44px; margin: 0; padding: 4px 10px; border-bottom: 1px solid #e0e4ef; background: var(--white, #fff); }
+.sheet-editor-page .sheet-toolbar > button:not(.btn),
+.sheet-editor-page .sheet-toolbar select,
+.sheet-editor-page .sheet-color { min-height: 32px; height: 32px; padding: 3px 10px; border-color: transparent; font-size: 13px; }
+.sheet-editor-page .sheet-toolbar > button:not(.btn) { min-width: 32px; }
+.sheet-editor-page .sheet-toolbar > button:hover,
+.sheet-editor-page .sheet-toolbar select:hover { background: var(--neutral-100, #f4f5fa); }
+.sheet-editor-page .sheet-toolbar .btn { min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.sheet-editor-page .sheet-file-menu summary { padding: 4px 12px; font-size: 13px; }
+.sheet-editor-page .sheet-file-menu { margin-right: 6px; padding-right: 8px; border-right: 1px solid #e0e4ef; }
+.sheet-editor-page .sheet-file-menu > div { z-index: 5; }
+.sheet-editor-page .sheet-search { flex: 0 1 240px; margin-left: auto; min-width: 120px; height: 32px; padding: 4px 12px; border-radius: 5px; font-size: 13px; }
+.sheet-editor-page .sheet-format-toolbar select:first-of-type { min-width: 112px; }
+.sheet-editor-page .sheet-format-toolbar select { border-right-color: #e0e4ef; border-radius: 0; }
+.sheet-editor-page .sheet-color { margin: 0 4px; border-left-color: #e0e4ef; border-right-color: #e0e4ef; border-radius: 0; }
+.sheet-editor-page .sheet-grid-scroll { flex: 1; min-height: 0; max-height: none; background: var(--white, #fff); }
+.sheet-editor-page .sheet-grid { min-width: 100% !important; border-top: 0; border-left: 0; }
+.sheet-editor-page .sheet-grid th,
+.sheet-editor-page .sheet-grid td { border-color: #e0e4ef; }
+.sheet-editor-page .sheet-grid thead th { height: 56px; padding: 8px 16px 8px 10px; background: var(--white, #fff); color: var(--text-primary-light, #17202a); font-size: 13px; vertical-align: middle; text-align: left; font-weight: 600; }
+.sheet-editor-page .sheet-grid tbody th { height: 28px; padding: 0 8px; background: var(--white, #fff); color: #929cba; font-size: 12px; text-align: center; font-weight: 500; }
+.sheet-editor-page .sheet-grid td input { height: 27px; padding: 2px 10px; line-height: 22px; }
+.sheet-editor-page .sheet-task-content { min-height: 27px; }
+.sheet-editor-page .sheet-task-actions button { height: 24px; width: 24px; }
+.sheet-editor-page .sheet-workspace-footer { display: flex; flex-shrink: 0; align-items: center; flex-wrap: wrap; gap: 12px; min-height: 40px; padding: 4px 10px; border-top: 1px solid #e0e4ef; background: var(--white, #fff); }
+.sheet-editor-page .sheet-workspace-footer .btn { padding: 3px 10px; font-size: 12px; }
+.sheet-editor-page .sheet-workspace-footer > span { margin-left: auto; font-size: 12px; }
+@media (max-width: 576px) {
+  .sheet-editor-page { height: calc(100dvh - 130px); }
+  .sheet-editor-page .sheet-workspace { padding: 0 !important; }
+  .sheet-editor-page .sheet-toolbar { padding: 4px 6px; gap: 2px; }
+  .sheet-editor-page .sheet-toolbar select:first-of-type { min-width: 90px; }
+  .sheet-editor-page .sheet-search { flex: 1; }
+  .sheet-editor-page .sheet-workspace-footer > span { margin-left: 0; }
+}
+.sheet-style-popover { --bs-popover-max-width: 200px; --bs-popover-bg: #000; --bs-popover-body-color: #fff; --bs-popover-border-color: #000; background: #000; border: 1px solid #000; border-radius: 6px; box-shadow: 0 4px 12px #11182714; pointer-events: none; }
+.sheet-style-popover .popover-body { padding: 8px 12px; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; }
+.sheet-format-painting .sheet-grid td input:not(:disabled) { cursor: copy; }
