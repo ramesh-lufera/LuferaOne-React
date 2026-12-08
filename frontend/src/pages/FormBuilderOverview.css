@@ -1,0 +1,138 @@
+.forms-overview {
+  --forms-accent: var(--module-theme-main, var(--primary-600));
+  --forms-focus: var(--module-theme-focus, var(--primary-700));
+  --forms-action-text: var(--module-theme-text, #fff);
+  container-type: inline-size;
+}
+
+.forms-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 2.2cqi, 26px);
+}
+
+.forms-overview-card,
+.forms-overview-empty,
+.forms-overview-notice {
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--text-primary-light);
+  padding: clamp(15px, 2cqi, 24px);
+  overflow-wrap: anywhere;
+}
+
+.forms-overview-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 224px;
+  box-shadow: 0 10px 26px rgb(10 26 44 / 7%);
+}
+
+.forms-overview-card h2 {
+  --h2: 1.3rem;
+  margin: 0 0 12px;
+  line-height: 1.35;
+}
+
+.forms-overview-card p {
+  color: var(--text-secondary-light);
+  margin: 0 0 12px;
+}
+
+.forms-overview-create,
+.forms-overview-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.forms-overview-create {
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--forms-accent);
+  color: var(--forms-action-text);
+  text-align: center;
+}
+
+.forms-overview-create:is(:hover, :focus-visible) {
+  background: var(--forms-focus);
+  color: var(--forms-action-text);
+}
+
+.forms-overview-copy {
+  min-height: 34px;
+  margin-bottom: 20px;
+  padding: 4px 10px;
+  background: var(--neutral-100);
+  color: var(--text-primary-light);
+  font-size: 0.8125rem;
+}
+
+.forms-overview-card-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  width: 100%;
+  margin-top: auto;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--neutral-100);
+  font-size: 0.875rem;
+}
+
+.forms-overview-card-footer > span {
+  flex: 1 1 110px;
+  color: var(--text-secondary-light);
+}
+
+.forms-overview-card-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  font-weight: 700;
+}
+
+.forms-overview-card-footer a:hover,
+.forms-overview-copy:hover {
+  text-decoration: underline;
+}
+
+.forms-overview-copy:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--forms-focus) 24%, var(--white));
+}
+
+.forms-overview :is(a, button, input):focus-visible {
+  outline: 2px solid var(--forms-accent);
+  outline-offset: 3px;
+}
+
+.forms-overview-empty,
+.forms-overview-notice {
+  margin: 0 0 16px;
+}
+
+.forms-overview-notice input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+
+@container (max-width: 1150px) {
+  .forms-overview-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container (max-width: 850px) {
+  .forms-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (max-width: 510px) {
+  .forms-overview-grid { grid-template-columns: minmax(0, 1fr); }
+  .forms-overview-card { min-height: 0; }
+}

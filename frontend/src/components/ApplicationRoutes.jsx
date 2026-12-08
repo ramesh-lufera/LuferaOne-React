@@ -3,11 +3,14 @@ import PaymentDetailsPage from '../pages/PaymentDetailsPage';
 import OrderSummaryPage from '../pages/OrderSummaryPage';
 import BankDetailsPage from '../pages/BankDetailsPage';
 import BackupPage from '../pages/BackupPage';
+import BuyForCustomerPage from '../pages/BuyForCustomerPage';
 import SubscriptionsPage from '../pages/SubscriptionsPage';
+import SubscriptionUpgradePage from '../pages/SubscriptionUpgradePage';
 import CartPage from '../pages/CartPage';
 import PromotionPage from '../pages/PromotionPage';
 import SheetEditorPage from '../pages/SheetEditorPage';
 import SheetsPage from '../pages/SheetsPage';
+import FormBuilderPage from '../pages/FormBuilderPage';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import RequireAuth from './RequireAuth';
 import routes from '../data/routes.json';
@@ -50,7 +53,7 @@ import UsersGridPage from '../pages/UsersGridPage';
 import UsersListPage from '../pages/UsersListPage';
 import ViewProfilePage from '../pages/ViewProfilePage';
 
-const pages = { PaymentHistoryPage, PaymentDetailsPage, OrderSummaryPage, BankDetailsPage, BackupPage, SubscriptionsPage, PromotionPage, MarketplacePage, ProductsPage, ProductFormPage, TaxesPage, PackagesPage, PackageFormPage, SheetEditorPage, SheetsPage, AccessDeniedPage, ActivityLogPage, AddUserPage, AssignRolePage, CategoriesPage, CompanyPage, CredentialsPage, CurrenciesPage, ErrorPage, HomePageOne, InvoiceAddPage, InvoiceEditPage, InvoiceListPage, InvoicePreviewPage, InvoiceSettingsPage, PrivacyPolicyPage, PrivacyPolicySettingsPage, RoleAccessPage, SignInPage, SignUpPage, TermsConditionPage, TermsConditionSettingsPage, ThemeColorsPage, UsersGridPage, UsersListPage, ViewProfilePage };
+const pages = { FormBuilderPage, SubscriptionUpgradePage, PaymentHistoryPage, PaymentDetailsPage, OrderSummaryPage, BankDetailsPage, BackupPage, BuyForCustomerPage, SubscriptionsPage, PromotionPage, MarketplacePage, ProductsPage, ProductFormPage, TaxesPage, PackagesPage, PackageFormPage, SheetEditorPage, SheetsPage, AccessDeniedPage, ActivityLogPage, AddUserPage, AssignRolePage, CategoriesPage, CompanyPage, CredentialsPage, CurrenciesPage, ErrorPage, HomePageOne, InvoiceAddPage, InvoiceEditPage, InvoiceListPage, InvoicePreviewPage, InvoiceSettingsPage, PrivacyPolicyPage, PrivacyPolicySettingsPage, RoleAccessPage, SignInPage, SignUpPage, TermsConditionPage, TermsConditionSettingsPage, ThemeColorsPage, UsersGridPage, UsersListPage, ViewProfilePage };
 
 export default function ApplicationRoutes() {
   const renderRoutes = (access) => routes.filter((route) => route.access === access).map(({ path, page }) => {

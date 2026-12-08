@@ -1,0 +1,149 @@
+﻿.buy-customer {
+  display: grid;
+  container-type: inline-size;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.buy-customer-header {
+  text-align: center;
+}
+
+.buy-customer-header > .mb-24 {
+  --size-24: 0.375rem;
+}
+
+.buy-customer-header h6 {
+  --h6: clamp(1.125rem, 4vw, 1.5rem);
+  line-height: 1.3;
+}
+
+.buy-customer-header p,
+.buy-customer-help {
+  margin: 0;
+  color: var(--text-secondary-light, #526175);
+}
+
+.buy-customer-card {
+  min-width: 0;
+  padding: 1rem clamp(1rem, 3vw, 1.75rem) 1.25rem;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 4px rgb(16 24 40 / 7%);
+}
+
+.buy-customer-card h2 {
+  --h2: 1.1875rem;
+  line-height: 1.35;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  margin: 0 0 0.875rem;
+  padding-bottom: 0.625rem;
+}
+
+.buy-customer-account-grid,
+.buy-customer-details-grid,
+.buy-customer-product-grid {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.buy-customer-account-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.buy-customer-details-grid {
+  margin-top: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.buy-customer-product-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.buy-customer-card label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.buy-customer-card .form-select,
+.buy-customer-card .form-control {
+  min-width: 0;
+  min-height: 2.375rem;
+  font-size: 0.875rem;
+}
+
+.buy-customer-card :is(.form-select, .form-control):focus-visible {
+  outline: 2px solid var(--primary-600);
+  outline-offset: 2px;
+}
+
+.buy-customer-help {
+  font-size: 0.8125rem;
+  margin-top: 0.375rem;
+}
+
+.buy-customer-create {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.buy-customer .buy-customer-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.buy-customer-continue {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.875rem;
+  padding-block: 1.125rem;
+}
+
+.buy-customer-continue h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.buy-customer-card .alert {
+  margin: 0.875rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 640px) {
+  .buy-customer-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 600px) {
+  .buy-customer-header nav {
+    grid-column: 1 / -1;
+  }
+
+  .buy-customer-account-grid,
+  .buy-customer-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 420px) {
+  .buy-customer-product-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .buy-customer-continue {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

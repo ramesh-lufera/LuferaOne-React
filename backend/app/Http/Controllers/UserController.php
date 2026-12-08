@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateProfileRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Models\User;
 use App\Services\RoleAccess;
+use App\Services\SignupEmail;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -22,6 +24,61 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserController extends Controller
 {
+    public function storeCustomer(Request $request, SignupEmail $signupEmail): JsonResponse
+    {
+        $email = $request->input('email');
+        if (is_string($email)) {
+            $request->merge(['email' => Str::lower(trim($email))]);
+        }
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:254', Rule::unique('users', 'email')],
+            'password' => ['required', ...StoreUserRequest::passwordRules()],
+            'business_name' => ['nullable', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:30'],
+        ]);
+        $email = $data['email'];
+        $name = Str::beforeLast($email, '@');
+
+        $user = new User([
+            'name' => trim(preg_replace('/[._-]+/', ' ', $name)) ?: $name,
+            'email' => $email,
+            'password' => $data['password'],
+            'phone' => $data['phone'] ?? null,
+        ]);
+        $user->role = 'user';
+        $businessName = $data['business_name'] ?? null;
+
+        try {
+            DB::transaction(function () use ($user, $businessName): void {
+                $user->setUsernameFromEmailIfMissing();
+                $user->save();
+                DB::table('user_details')->insert([
+                    'user_id' => $user->id,
+                    'business_name' => $businessName,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (User::where('email', $email)->exists()) {
+                throw ValidationException::withMessages(['email' => 'This email is already in use.']);
+            }
+            throw $exception;
+        }
+
+        $request->attributes->set('activity_entity_id', $user->id);
+        $details = $user->only(['id', 'user_code', 'name', 'email', 'username', 'phone', 'role']) + ['business_name' => $businessName];
+        $response = response()->json(['user' => $details], 201);
+        DB::afterCommit(function () use ($request, $signupEmail, $user, $details, $response): void {
+            $response->setData([
+                'user' => $details,
+                'email_sent' => $signupEmail->sendCustomerWelcome($user, $request->header('Origin')),
+            ]);
+        });
+
+        return $response;
+    }
+
     public function store(StoreUserRequest $request): JsonResponse
     {
         try {

@@ -6,6 +6,7 @@ import './SavedModuleTheme.css';
 const themedPaths = new Set([
   '/sheets',
   '/sheet',
+  '/form-builder',
   '/sign-in',
   '/sign-up',
   '/activity-log',
@@ -18,6 +19,7 @@ const themedPaths = new Set([
   '/credentials',
   '/bank-details',
   '/backup',
+  '/buy-for-customer',
   '/company',
   '/currencies',
   '/categories',
@@ -29,6 +31,7 @@ const themedPaths = new Set([
   '/payment-details',
   '/subscriptions',
   '/subscriptions/order-summary',
+  '/subscriptions/upgrade',
   '/marketplace',
   '/external/marketplace',
   '/products',

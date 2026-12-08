@@ -40,7 +40,7 @@ class StoreUserRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'username' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9_.-]+$/', Rule::unique('users', 'username')],
-            'password' => ['required', 'string', 'max:128', Password::min(12)->mixedCase()->numbers()->symbols(), 'regex:/[^\\p{L}\\p{N}\\s]/u'],
+            'password' => ['required', ...self::passwordRules()],
             'phone' => ['nullable', 'string', 'max:30', 'regex:/^\+?(?=(?:\D*\d){7,15}\D*$)[0-9 ()-]{7,30}$/'],
             'business_name' => ['nullable', 'string', 'max:255'],
             'gstin' => ['nullable', 'regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/'],
@@ -53,5 +53,10 @@ class StoreUserRequest extends FormRequest
             'profile_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'role' => ['prohibited'],
         ];
+    }
+
+    public static function passwordRules(): array
+    {
+        return ['string', 'max:128', Password::min(12)->mixedCase()->numbers()->symbols(), 'regex:/[^\\p{L}\\p{N}\\s]/u'];
     }
 }

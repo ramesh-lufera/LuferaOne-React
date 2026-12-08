@@ -1,21 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 import { api } from '../services/api';
 import CheckoutPaymentInstructions from '../components/CheckoutPaymentInstructions';
 import { readCart, saveCart } from '../helper/shoppingCart';
 import MasterLayout from '../masterLayout/MasterLayout';
 import ModulePageHeader from '../components/ModulePageHeader';
+import UpgradeCartPage from './UpgradeCartPage';
+import useActiveCurrency from '../helper/useActiveCurrency';
 import './CartPage.css';
 
-const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value || 0));
 const keyFor = (entry) => `${entry.kind}:${entry.filename}`;
+const blankBilling = { name: '', email: '', phone: '', address: '', city: '', state: '', postal_code: '', country: '', business_name: '' };
+
 export default function CartPage() {
+
+  const [params] = useSearchParams();
+  return params.has('upgrade')
+    ? <UpgradeCartPage key={`${params.get('upgrade')}:${params.get('plan')}`} />
+    : <ShoppingCartPage />;
+}
+ 
+function ShoppingCartPage() {
+
+  const purchase = useLocation().state?.customerPurchase;
+  return <CheckoutCart key={purchase?.id ?? 'personal'} purchase={purchase} />;
+}
+
+// eslint-disable-next-line react/prop-types
+function CheckoutCart({ purchase }) {
+  // eslint-disable-next-line react/prop-types
+  const customerId = purchase?.customerId;
   const [params, setParams] = useSearchParams();
-  const [entries, setEntries] = useState(readCart);
+  const { money, error: currencyError, retry: retryCurrency } = useActiveCurrency();
+  // eslint-disable-next-line react/prop-types
+  const [entries, setEntries] = useState(() => purchase?.entries ?? readCart());
   const [catalog, setCatalog] = useState({});
   const [payment, setPayment] = useState('Bank Transfer');
-  const [billing, setBilling] = useState({ name: '', email: '', phone: '', address: '', city: '', state: '', postal_code: '', country: '', business_name: '' });
+  // eslint-disable-next-line react/prop-types
+  const [billing, setBilling] = useState(() => Object.fromEntries(Object.keys(blankBilling).map((key) => [key, purchase?.billing?.[key] ?? ''])));
   const [promoCode, setPromoCode] = useState('');
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [promoError, setPromoError] = useState('');
@@ -37,8 +60,8 @@ export default function CartPage() {
   const quote = appliedPromo?.signature === cartSignature ? appliedPromo.quote : null;
   useEffect(() => () => promoRequest.current?.abort(), []);
   const kind = params.get('type') === 'product' ? 'products' : 'packages';
-  const filename = params.get('item');
-  const resumeId = params.get('subscription');
+  const filename = purchase ? null : params.get('item');
+  const resumeId = purchase ? null : params.get('subscription');
   const [resumeState, setResumeState] = useState(null);
   const [resumeRetry, setResumeRetry] = useState(0);
   const resumeReady = !resumeId || (resumeState?.id === resumeId && !resumeState.loading && !resumeState.error);
@@ -68,7 +91,7 @@ export default function CartPage() {
       const next = [data.item];
       saveCart(next);
       setEntries(next);
-      setBilling({ name: '', email: '', phone: '', address: '', city: '', state: '', postal_code: '', country: '', business_name: '', ...data.billing });
+      setBilling({ ...blankBilling, ...data.billing });
       setPayment(data.payment_method);
       setPromoCode(data.promo_code || '');
       setAppliedPromo(null);
@@ -97,6 +120,10 @@ export default function CartPage() {
   }, [identities]);
   async function removeItem(line) {
     if (removePending.current || savePending.current) return;
+    if (purchase) {
+      updateCart(entries.filter((entry) => keyFor(entry) !== keyFor(line)));
+      return;
+    }
     removePending.current = true;
     setRemoving(true);
     setRemoveError('');
@@ -123,7 +150,7 @@ export default function CartPage() {
     setAppliedPromo(null);
     setSaved(null);
     setSaveError('');
-    saveCart(next);
+    if (!purchase) saveCart(next);
     setEntries(next);
   }
   const lines = entries.map((entry) => {
@@ -152,13 +179,14 @@ export default function CartPage() {
   }
   const totalsReady = resumeReady && lines.every((line) => line.item && !line.item.pricing_locked);
   useEffect(() => {
-    if (!totalsReady || !entries.length || resumeId || saved) return;
+    if (!totalsReady || !entries.length || resumeId || saved || purchase) return;
     const controller = new AbortController();
     setDraftError('');
-    draftPending.current = api('/checkout/draft', { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: JSON.parse(cartSignature) }) })
+    draftPending.current = Promise.resolve(draftPending.current)
+      .then(() => api('/checkout/draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: JSON.parse(cartSignature) }) }))
       .catch((error) => { if (!controller.signal.aborted) setDraftError(error.message); });
     return () => controller.abort();
-  }, [cartSignature, totalsReady, resumeId, saved, draftRetry, entries.length]);
+  }, [cartSignature, totalsReady, resumeId, saved, draftRetry, entries.length, purchase]);
   const grandTotal = lines.reduce((sum, line) => sum + Math.round(line.total * 100), 0) / 100;
   const empty = entries.length === 0 && !filename;
   async function applyPromo() {
@@ -183,17 +211,23 @@ export default function CartPage() {
   async function saveDetails(event) {
     event.preventDefault();
     if (savePending.current || removePending.current || !totalsReady || empty || applying || saved) return;
+    if (purchase && !customerId) {
+      setSaveError('Return to Buy For Customer and select the customer again before saving.');
+      return;
+    }
     setSaveError('');
     if (promoCode.trim() && !quote) { setPromoError('Apply or clear the promo code before saving.'); return; }
-    const payload = { items: cartItems, billing, payment_method: payment, promo_code: quote?.promo_code ?? null, ...(resumeId ? { resume_subscription_id: Number(resumeId) } : {}) };
+    const payload = { items: cartItems, billing, payment_method: payment, promo_code: quote?.promo_code ?? null,
+      ...(resumeId ? { resume_subscription_id: Number(resumeId) } : {}), ...(customerId ? { customer_id: customerId } : {}) };
     const signature = JSON.stringify(payload);
     if (saveAttempt.current?.signature !== signature) saveAttempt.current = { signature, key: uuidv4() };
     savePending.current = true;
     setSaving(true);
     try {
+      await draftPending.current;
       const result = await api('/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, request_key: saveAttempt.current.key }) });
-      saveCart([]);
+      if (!purchase) saveCart([]);
       setSaved(result.checkout);
     } catch (error) {
       setSaveError(Object.values(error.errors ?? {}).flat()[0] || error.message);
@@ -207,8 +241,11 @@ export default function CartPage() {
     setSaved(null);
     setSaveError('');
   }
-  return <MasterLayout><ModulePageHeader title="Cart" /><div className="cart-page">
+  const shoppingPath = purchase ? '/buy-for-customer' : '/external/marketplace';
+  return <MasterLayout><ModulePageHeader title="Cart" backTo={purchase ? shoppingPath : undefined} /><div className="cart-page">
+    {purchase && <p className="alert alert-info">Customer billing is prefilled. Saving checkout adds the purchase and its category to the selected customer’s account.</p>}
     {resumeId && <div className={`alert ${resumeState?.error ? 'alert-danger' : 'alert-info'}`} role={resumeState?.error ? 'alert' : 'status'}>{resumeState?.error ? <>{resumeState.error} <button type="button" onClick={() => setResumeRetry((value) => value + 1)}>Try again</button></> : !resumeReady ? 'Loading pending subscription…' : 'Continuing your pending subscription. Saving updates the same plan. Apply your promo code again if present.'} <Link to="/subscriptions">Back to Subscriptions</Link></div>}
+    {currencyError && <div className="alert alert-danger" role="alert">Unable to load the active currency. {currencyError} <button type="button" onClick={retryCurrency}>Try again</button></div>}
     {removeError && <div className="alert alert-danger" role="alert">{removeError}</div>}
     {draftError && <div className="alert alert-danger" role="alert">Unable to add cart items to Pending Plans. {draftError} <button type="button" onClick={() => setDraftRetry((value) => value + 1)}>Try again</button></div>}
     <form onSubmit={saveDetails}><fieldset className="cart-layout cart-form-fields" disabled={saving || removing}>
@@ -234,7 +271,7 @@ export default function CartPage() {
       </section>
       <section className="cart-summary" aria-labelledby="cart-heading"><h2 id="cart-heading">Shopping Cart</h2>
         <div className="cart-panel">
-          {empty ? <div className="cart-empty"><h3>Your cart is empty</h3><Link to="/external/marketplace">Continue shopping →</Link></div> : <>
+          {empty ? <div className="cart-empty"><h3>Your cart is empty</h3><Link to={shoppingPath}>Continue shopping →</Link></div> : <>
             {lines.map((line) => {
               const { item, error, terms, termIndex, term, tax, taxAmount, baseAmount, total } = line;
               const name = item?.name || item?.title || line.filename;
@@ -256,7 +293,7 @@ export default function CartPage() {
                 </>}
               </section>;
             })}
-            <Link to="/external/marketplace">Continue shopping →</Link>
+            <Link to={shoppingPath}>Continue shopping →</Link>
             <hr />{quote && <><div className="cart-line"><span>Subtotal (incl. tax)</span><span>{money(quote.subtotal)}</span></div><div className="cart-line"><span>Promo: {quote.promo_code}</span><span>−{money(quote.discount)}</span></div></>}
             <div className="cart-line cart-total"><strong>Grand Total:</strong><strong>{totalsReady ? money(quote?.total ?? grandTotal) : 'Unavailable until all items load'}</strong></div>
             <div className="cart-promo"><input aria-label="Promo code" placeholder="Enter Promo Code" maxLength={150} value={promoCode} disabled={applying} onChange={(event) => { setPromoCode(event.target.value); setAppliedPromo(null); setPromoError(''); setSaved(null); }} /><button type="button" disabled={!totalsReady || applying} onClick={applyPromo}>{applying ? 'APPLYING…' : 'APPLY'}</button>{(promoCode || quote) && <button type="button" disabled={applying} onClick={() => { setPromoCode(''); setAppliedPromo(null); setPromoError(''); setSaved(null); }}>CLEAR</button>}</div>

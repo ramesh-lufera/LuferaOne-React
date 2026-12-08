@@ -6,6 +6,7 @@ import usePageTabTitle from '../../helper/usePageTabTitle';
 import MasterLayout from '../../masterLayout/MasterLayout';
 import { api } from '../../services/api';
 import CategoryApiDetailsDialog from './CategoryApiDetailsDialog';
+import CategoryManage from './CategoryManage';
 import CategoryPackagePricing from './CategoryPackagePricing';
 import CategoryProductPricing from './CategoryProductPricing';
 import ExternalPricingGate from './external/ExternalPricingGate';
@@ -18,7 +19,8 @@ export default function CategoryPage() {
 // eslint-disable-next-line react/prop-types
 export function CategoryDetails({ external = false, children }) {
   const { filename } = useParams();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const managing = !external && new URLSearchParams(search).has('manage');
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const refreshPricing = useCallback(() => setAttempt((value) => value + 1), []);
@@ -29,18 +31,19 @@ export function CategoryDetails({ external = false, children }) {
   useEffect(() => {
     const controller = new AbortController();
     const categoryPath = `/categories/${encodeURIComponent(filename)}`;
-    const path = external ? `/external${categoryPath}?include=packages,products&view=page` : `${categoryPath}?include=packages,products`;
+    const include = managing ? 'purchased_packages,purchased_products' : 'packages,products';
+    const path = external ? `/external${categoryPath}?include=${include}&view=page` : `${categoryPath}?include=${include}`;
     api(path, { signal: controller.signal })
       .then(({ category }) => {
-        if (!controller.signal.aborted) setResult({ filename, attempt, category });
+        if (!controller.signal.aborted) setResult({ filename, attempt, managing, category });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setResult({ filename, attempt, error });
+        if (!controller.signal.aborted) setResult({ filename, attempt, managing, error });
       });
     return () => controller.abort();
-  }, [external, filename, attempt]);
+  }, [external, filename, attempt, managing]);
 
-  if (result?.filename !== filename || result.attempt !== attempt) {
+  if (result?.filename !== filename || result.attempt !== attempt || result.managing !== managing) {
     return <div className="category-detail"><p role="status">Loading category…</p></div>;
   }
   if (result.error?.status === 404) {
@@ -61,8 +64,12 @@ export function CategoryDetails({ external = false, children }) {
 
   const { category } = result;
   const canonicalPath = external ? `/external${category.page_path}` : category.page_path;
-  if (pathname !== canonicalPath) return <Navigate to={canonicalPath} replace />;
+  if (pathname !== canonicalPath) return <Navigate to={managing ? canonicalPath + search : canonicalPath} replace />;
   const pricingItems = category.type === 'product' ? 'products' : 'packages';
+  if (managing) {
+    return <CategoryManage key={canonicalPath} name={category.name} backTo={canonicalPath}
+      purchases={category[`purchased_${pricingItems}`]} companyName={category.company_full_name} />;
+  }
   const isInlineProductCategory = !external && category.type === 'product';
   const hasProducts = category.type === 'product' && category.products?.length > 0;
   const isInlinePackageCategory = !external && category.type === 'package';
@@ -102,7 +109,7 @@ export function CategoryDetails({ external = false, children }) {
           </div>
           <div className="category-detail-actions">
             <button type="button" aria-haspopup="dialog" onClick={() => setShowApi(true)}>API</button>
-            <Link to="/categories">Manage</Link>
+            <Link to="?manage">Manage</Link>
           </div>
         </header>
       )}

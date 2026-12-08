@@ -2,7 +2,7 @@ import { Icon } from '@iconify/react';
 import { Link, useNavigate } from 'react-router-dom';
 
 // eslint-disable-next-line react/prop-types
-export default function ModulePageHeader({ title, actions }) {
+export default function ModulePageHeader({ title, actions, backTo, hideBreadcrumb = false }) {
   const navigate = useNavigate();
   return (
     <div
@@ -14,7 +14,7 @@ export default function ModulePageHeader({ title, actions }) {
         data-theme-exempt
         className="d-inline-flex align-items-center gap-2 bg-transparent border-0 p-0 text-black"
         style={{ justifySelf: 'start' }}
-        onClick={() => navigate(-1)}
+        onClick={() => backTo ? navigate(backTo) : navigate(-1)}
       >
         <Icon
           icon="solar:arrow-left-linear"
@@ -24,7 +24,7 @@ export default function ModulePageHeader({ title, actions }) {
         Back
       </button>
       <h6 className="fw-semibold mb-0 text-center">{title}</h6>
-      {actions ? <div className="d-flex flex-wrap justify-content-end gap-2" style={{ justifySelf: 'end' }}>{actions}</div> : <nav aria-label="Breadcrumb" style={{ justifySelf: 'end' }}>
+      {actions ? <div className="d-flex flex-wrap justify-content-end gap-2" style={{ justifySelf: 'end' }}>{actions}</div> : !hideBreadcrumb && <nav aria-label="Breadcrumb" style={{ justifySelf: 'end' }}>
         <ul className="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-0">
           <li className="fw-medium">
             <Link

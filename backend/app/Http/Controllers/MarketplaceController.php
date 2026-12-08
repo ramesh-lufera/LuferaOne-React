@@ -23,6 +23,20 @@ class MarketplaceController extends Controller
         ]);
     }
 
+    public function purchaseCatalog(): JsonResponse
+    {
+        return response()->json([
+            'categories' => DB::table('categories')->orderBy('name')->orderBy('id')->get(['id', 'name', 'type']),
+            'packages' => DB::table('packages')->orderBy('name')->orderBy('id')
+                ->get(['category_id', 'name', 'page_slug', 'durations'])
+                ->map(fn (object $package): array => [
+                    ...(array) $package,
+                    'durations' => json_decode($package->durations, true, flags: JSON_THROW_ON_ERROR),
+                ]),
+            'products' => DB::table('products')->orderBy('name')->orderBy('id')->get(['category_id', 'name', 'page_slug']),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     private function sliders(): Collection
     {
         return DB::table('marketplace_sliders')->join('categories', 'categories.id', '=', 'marketplace_sliders.category_id')

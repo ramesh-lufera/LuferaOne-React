@@ -4,16 +4,94 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\SignInCredentials;
+use App\Services\SignupEmail;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class UserCreationTest extends TestCase
 {
     use DatabaseMigrations;
+
+    public function test_creates_customer_with_empty_optional_fields_and_sends_one_branded_welcome(): void
+    {
+        $this->travelTo(now()->setYear(2031));
+        Storage::fake('local')->put(SignInCredentials::EMAIL_LOGO_PATH, $this->image()->getContent());
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $payload = ['email' => ' NEW.CUSTOMER@example.test ', 'password' => 'Example-Password-123', 'business_name' => '', 'phone' => ''];
+
+        $response = $this->postJson('/api/users/customer', $payload + ['role' => 'super_admin'])
+            ->assertCreated()->assertJsonPath('email_sent', true)->assertJsonPath('user.role', 'user')
+            ->assertJsonPath('user.email', 'new.customer@example.test')->assertJsonMissingPath('user.password');
+        $this->postJson('/api/users/customer', $payload)->assertUnprocessable()->assertJsonValidationErrors('email');
+
+        $this->assertDatabaseHas('users', ['email' => 'new.customer@example.test', 'username' => 'new.customer', 'email_verified_at' => null, 'phone' => null]);
+        $this->assertDatabaseHas('user_details', ['user_id' => $response->json('user.id'), 'business_name' => null]);
+        $messages = Mail::mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first()->getOriginalMessage();
+        $this->assertSame(['new.customer@example.test'], array_map(fn ($address) => $address->getAddress(), $message->getTo()));
+        $this->assertSame([], $message->getCc());
+        $this->assertSame([], $message->getBcc());
+        $this->assertStringContainsString('cid:', $message->getHtmlBody());
+        $this->assertStringContainsString('2031 Lufera Infotech', $message->getHtmlBody());
+        $this->assertStringContainsString('A LuferaOne account was created for you.', $message->getTextBody());
+    }
+
+    public function test_customer_mail_is_sent_only_after_a_successful_commit(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->mock(ActivityLogger::class, function ($mock): void {
+            $mock->shouldReceive('record')->andThrow(new \RuntimeException('Audit unavailable'));
+        });
+        $this->mock(SignupEmail::class, function ($mock): void {
+            $mock->shouldNotReceive('sendCustomerWelcome');
+        });
+
+        $this->postJson('/api/users/customer', ['email' => 'rolled-back@example.test', 'password' => 'Example-Password-123'])->assertServerError();
+        $this->assertDatabaseMissing('users', ['email' => 'rolled-back@example.test']);
+    }
+
+    public function test_customer_requires_a_password_and_stores_fields_in_the_requested_columns(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $email = 'password-customer@example.test';
+        $password = 'Example-Password-123';
+        User::factory()->create(['username' => 'password-customer']);
+        $this->postJson('/api/users/customer', ['email' => $email])
+            ->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->postJson('/api/users/customer', ['email' => $email, 'password' => 'weak'])
+            ->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+        $this->assertCount(0, Mail::mailer('array')->getSymfonyTransport()->messages());
+        $response = $this->postJson('/api/users/customer', [
+            'email' => $email, 'password' => $password, 'business_name' => 'Example Co', 'phone' => '+919876543210',
+        ])->assertCreated();
+
+        $user = User::findOrFail($response->json('user.id'));
+        $this->assertTrue(Hash::check($password, $user->password));
+        $this->assertSame('password-customer-2', $user->username);
+        $this->assertSame('+919876543210', $user->phone);
+        $this->assertDatabaseHas('user_details', ['user_id' => $user->id, 'business_name' => 'Example Co']);
+    }
+
+    public function test_customer_record_is_preserved_and_mail_failure_is_reported(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->mock(SignupEmail::class, function ($mock): void {
+            $mock->shouldReceive('sendCustomerWelcome')->once()->andReturn(false);
+        });
+
+        $this->postJson('/api/users/customer', ['email' => 'saved@example.test', 'password' => 'Example-Password-123'])
+            ->assertCreated()->assertJsonPath('email_sent', false);
+
+        $this->assertDatabaseHas('users', ['email' => 'saved@example.test']);
+    }
 
     private function payload(array $overrides = []): array
     {

@@ -77,6 +77,77 @@ class CheckoutTest extends TestCase
         $this->postJson('/api/checkout/quote', $this->cart())->assertOk()->assertJsonPath('quote.total', '100.00');
     }
 
+    public function test_customer_checkout_grants_purchased_categories_only_to_the_selected_customer(): void
+    {
+        $this->package();
+        $this->product();
+        $this->package('previous');
+        $this->package('role-category');
+        $categories = DB::table('categories')->pluck('id', 'page_slug');
+        $customer = User::factory()->create();
+        $other = User::factory()->create();
+        DB::table('roles')->where('name', 'user')->update(['modules' => json_encode(['category:'.$categories['role-category']])]);
+        DB::table('user_category_grants')->insert(['user_id' => $customer->id, 'category_id' => $categories['previous']]);
+        $payload = [
+            'customer_id' => $customer->id, 'request_key' => (string) Str::uuid(),
+            'items' => [
+                ['kind' => 'packages', 'filename' => 'hosting', 'selected' => 1],
+                ['kind' => 'products', 'filename' => 'backup', 'selected' => 0],
+            ],
+            'billing' => $this->billing(), 'payment_method' => 'Bank Transfer',
+        ];
+
+        $this->actingAs($other, 'sanctum')->postJson('/api/checkout', $payload)->assertForbidden();
+        $staff = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($staff, 'sanctum');
+        $this->postJson('/api/checkout/quote', $payload)->assertOk();
+        $this->assertDatabaseCount('user_category_grants', 1);
+        $this->postJson('/api/checkout', array_replace($payload, ['billing' => []]))->assertUnprocessable();
+        $this->assertDatabaseCount('user_category_grants', 1);
+
+        $reference = $this->postJson('/api/checkout', $payload)->assertCreated()->assertJsonPath('checkout.status', 'unpaid')->json('checkout.reference');
+        $this->postJson('/api/checkout', $payload)->assertOk()->assertJsonPath('checkout.reference', $reference);
+        $this->postJson('/api/checkout', array_replace($payload, ['request_key' => (string) Str::uuid()]))->assertCreated();
+        $this->assertDatabaseCount('user_category_grants', 3);
+        $this->assertDatabaseHas('checkout_requests', ['reference' => $reference, 'user_id' => $customer->id]);
+        $this->assertDatabaseHas('subscriptions', ['user_id' => $customer->id, 'item_key' => 'packages:hosting', 'status' => 'active']);
+        $this->assertDatabaseHas('subscriptions', ['user_id' => $customer->id, 'item_key' => 'products:backup', 'status' => 'active']);
+        $this->assertDatabaseMissing('subscriptions', ['user_id' => $staff->id]);
+
+        $this->actingAs($other, 'sanctum')->getJson('/api/sidebar-categories')->assertOk()->assertJsonCount(1, 'categories')
+            ->assertJsonPath('categories.0.id', $categories['role-category']);
+        $this->actingAs($customer, 'sanctum')->getJson('/api/sidebar-categories')->assertOk()->assertJsonCount(4, 'categories');
+        $this->getJson('/api/categories/hosting?include=purchased_packages')->assertOk()->assertJsonPath('category.purchased_packages.0.name', 'hosting');
+        $this->getJson('/api/categories/products?include=purchased_products')->assertOk()->assertJsonPath('category.purchased_products.0.name', 'Backup');
+    }
+
+    public function test_product_category_manage_only_lists_saved_checkouts_for_its_assigned_products(): void
+    {
+        $this->product();
+        $this->package('backup');
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $product = ['kind' => 'products', 'filename' => 'backup', 'selected' => 0, 'addonIds' => []];
+        $package = ['kind' => 'packages', 'filename' => 'backup', 'selected' => 0, 'addonIds' => []];
+        $path = '/api/categories/products?include=purchased_products,purchased_packages';
+
+        $this->postJson('/api/checkout/draft', ['items' => [$product]])->assertOk();
+        $this->getJson($path)->assertOk()->assertJsonCount(0, 'category.purchased_products');
+        $this->postJson('/api/checkout', [
+            'request_key' => (string) Str::uuid(), 'items' => [$product, $package],
+            'billing' => $this->billing(), 'payment_method' => 'Bank Transfer',
+        ])->assertCreated();
+
+        $productSubscription = DB::table('subscriptions')->where('item_key', 'products:backup')->value('id');
+        $this->getJson($path)->assertOk()->assertJsonCount(1, 'category.purchased_products')
+            ->assertJsonPath('category.purchased_products.0.id', $productSubscription)
+            ->assertJsonPath('category.purchased_products.0.name', 'Backup')
+            ->assertJsonMissingPath('category.purchased_packages');
+        $this->assertDatabaseCount('payments', 0);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->getJson($path)->assertOk()->assertJsonCount(0, 'category.purchased_products');
+    }
+
     public function test_promo_only_discounts_assigned_package_and_recalculates_tax(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 30));
@@ -201,5 +272,40 @@ class CheckoutTest extends TestCase
         DB::table('products')->where('id', $parentId)->update(['addon_product_ids' => '[]']);
         $items[0]['addonIds'] = [$addon];
         $this->postJson('/api/checkout/quote', ['items' => $items])->assertUnprocessable();
+    }
+
+    public function test_cart_is_restored_for_a_new_login_and_is_private_to_the_account(): void
+    {
+        $package = $this->package();
+        $addon = $this->product();
+        DB::table('packages')->where('id', $package)->update(['addon_product_ids' => json_encode([$addon])]);
+        $user = User::factory()->create();
+        $items = [['kind' => 'packages', 'filename' => 'hosting', 'selected' => 1, 'addonIds' => [$addon]]];
+        $this->withToken($user->createToken('first-window')->plainTextToken)
+            ->postJson('/api/checkout/draft', ['items' => $items])->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($user->createToken('incognito-window')->plainTextToken)
+            ->getJson('/api/checkout/cart')->assertOk()->assertExactJson(['items' => $items])
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->app['auth']->forgetGuards();
+        $this->withToken(User::factory()->create()->createToken('other-account')->plainTextToken)
+            ->getJson('/api/checkout/cart')->assertOk()->assertExactJson(['items' => []]);
+    }
+ 
+    public function test_removed_and_checked_out_items_do_not_return_to_the_cart(): void
+    {
+        $this->package();
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        $this->postJson('/api/checkout/draft', $this->cart())->assertOk();
+        $this->postJson('/api/checkout/remove', $this->cart()['items'][0])->assertOk();
+        $this->getJson('/api/checkout/cart')->assertOk()->assertExactJson(['items' => []]);
+        $this->postJson('/api/checkout/draft', $this->cart())->assertOk();
+        $this->postJson('/api/checkout', $this->cart(['billing' => $this->billing(), 'payment_method' => 'Bank Transfer', 'request_key' => (string) Str::uuid()]))->assertCreated();
+        $this->getJson('/api/checkout/cart')->assertOk()->assertExactJson(['items' => []]);
+    }
+ 
+    public function test_cart_requires_authentication(): void
+    {
+        $this->getJson('/api/checkout/cart')->assertUnauthorized();
     }
 }

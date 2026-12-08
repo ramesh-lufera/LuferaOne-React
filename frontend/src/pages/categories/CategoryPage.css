@@ -1,3 +1,191 @@
+.category-manage {
+  --category-manage-accent: var(--module-theme-main, #198589);
+  --category-manage-surface: #fefefe;
+  color: #0f172a;
+  font: 400 16px/24px Inter, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-main-body:has(> .category-manage) {
+  padding: 20px 6px 47px 15px;
+  background: #f2f4f8;
+}
+
+.category-manage > .d-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) !important;
+  min-height: 24px;
+  margin-bottom: 24px !important;
+}
+
+.category-manage > .d-grid h6,
+.category-manage > .d-grid button {
+  font-size: inherit;
+  font-weight: 600;
+  line-height: inherit;
+}
+
+.category-manage > .d-grid h6 {
+  color: inherit;
+}
+
+.category-manage > .d-grid button {
+  color: #435266 !important;
+  gap: 6px !important;
+}
+
+.category-manage > .d-grid button svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+
+.category-manage-toolbar {
+  padding: 15px 20px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+  background: var(--category-manage-surface);
+  box-shadow: 0 1px 4px #00000014;
+}
+
+.category-manage-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: min(100%, 400px);
+  min-height: 51px;
+  padding: 0 10px;
+  border: 2px solid var(--category-manage-accent);
+  border-radius: 5px;
+}
+
+.category-manage > .d-grid button:focus-visible,
+.category-manage-search:focus-within {
+  outline: 2px solid var(--category-manage-accent);
+  outline-offset: 2px;
+}
+
+.category-manage-search:focus-within {
+  background-color: color-mix(in srgb, var(--module-theme-focus, var(--category-manage-accent)) 12%, var(--category-manage-surface));
+}
+
+.category-manage-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.category-manage-search input::placeholder {
+  color: #73777d;
+  opacity: 1;
+}
+
+.category-manage-purchases {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.category-manage-purchase {
+  --category-purchase-expiry: #f90;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 17px 20px 15px;
+  border: 1px solid #eaeaea;
+  border-inline-start: 5px solid var(--category-purchase-expiry);
+  border-radius: 6px;
+  background: var(--category-manage-surface);
+}
+
+.category-manage-purchase-plan,
+.category-manage-purchase-actions {
+  display: grid;
+}
+
+.category-manage-purchase-plan {
+  gap: 17px;
+}
+
+.category-manage-purchase h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 20px !important;
+  font-weight: 700;
+  line-height: 26px;
+}
+
+.category-manage-purchase p {
+  margin: 0;
+  color: #435266;
+}
+
+.category-manage-purchase time {
+  color: var(--category-purchase-expiry);
+}
+
+.category-manage-purchase-actions {
+  gap: 9px;
+  justify-items: end;
+  margin-inline-start: auto;
+  text-align: end;
+  font-size: 15px;
+  line-height: 21px;
+}
+
+.category-manage-purchase-actions .category-manage-purchase-link {
+  padding: 8px 15px 9px;
+  border-color: var(--category-manage-accent);
+  border-radius: 6px;
+  background: var(--category-manage-accent);
+  color: var(--module-theme-text, #0d2027);
+  font: 700 16px/24px Inter, sans-serif;
+}
+
+.category-manage-purchase-actions .category-manage-purchase-link:is(:hover, :focus-visible) {
+  border-color: var(--module-theme-focus, #46a5a7);
+  background: var(--module-theme-focus, #46a5a7);
+  color: var(--module-theme-text, #0d2027);
+}
+
+.category-manage-empty {
+  margin: 0;
+  padding: 10px 13px;
+  border: 1px solid #eaeaea;
+  border-left: 5px solid var(--category-manage-accent);
+  border-radius: 6px;
+  background: var(--category-manage-surface);
+  display: grid;
+  place-items: center;
+  min-height: 62px;
+  color: #85898e;
+  font-size: 19px;
+  line-height: 24px;
+  text-align: center;
+}
+
+@media (max-width: 575px) {
+  .dashboard-main-body:has(> .category-manage) {
+    padding: 20px 14px 28px;
+  }
+
+  .category-manage > .d-grid button {
+    gap: 4px !important;
+  }
+
+  .category-manage-toolbar {
+    padding-inline: 15px;
+  }
+}
+
 .category-detail {
   --category-accent: var(--module-theme-main, #1b8588);
   --category-scale: clamp(1px, 0.135vw, 2.59px);

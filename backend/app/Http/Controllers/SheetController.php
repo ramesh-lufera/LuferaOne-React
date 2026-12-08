@@ -71,13 +71,13 @@ class SheetController extends Controller
         return response()->json(['message' => 'Sheet deleted successfully.']);
     }
 
-    private function contentRules(): array
+    private function contentRules(int $maxColumns = 51): array
     {
         return [
             'content' => ['required', 'array:rows,headers,columnWidths'],
             'content.rows' => ['required', 'array', 'list', 'min:1', 'max:200'],
-            'content.rows.*' => ['required', 'array', 'list', 'min:1', 'max:51'],
-            'content.rows.*.*' => ['required', 'array:value,bold,italic,underline,fontFamily,fontSize,color,backgroundColor,textAlign,rowId,locked,reminderAt,reminderNote'],
+            'content.rows.*' => ['required', 'array', 'list', 'min:1', 'max:'.$maxColumns],
+            'content.rows.*.*' => ['required', 'array:value,bold,italic,underline,strikethrough,fontFamily,fontSize,color,backgroundColor,textAlign,rowId,locked,reminderAt,reminderNote'],
             'content.rows.*.0.rowId' => ['sometimes', 'required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_-]+$/', 'distinct'],
             'content.rows.*.0.locked' => ['sometimes', 'boolean'],
             'content.rows.*.0.reminderAt' => ['sometimes', 'nullable', 'date'],
@@ -86,13 +86,14 @@ class SheetController extends Controller
             'content.rows.*.*.bold' => ['sometimes', 'boolean'],
             'content.rows.*.*.italic' => ['sometimes', 'boolean'],
             'content.rows.*.*.underline' => ['sometimes', 'boolean'],
+            'content.rows.*.*.strikethrough' => ['sometimes', 'boolean'],
             'content.rows.*.*.fontFamily' => ['sometimes', Rule::in(['Arial', 'Georgia', 'Verdana'])],
             'content.rows.*.*.fontSize' => ['sometimes', 'integer', Rule::in([12, 14, 16, 18, 24])],
             'content.rows.*.*.color' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'content.rows.*.*.backgroundColor' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'content.rows.*.*.textAlign' => ['sometimes', Rule::in(['left', 'center', 'right'])],
-            'content.headers' => ['sometimes', 'array', 'list', 'min:1', 'max:51'],
-            'content.columnWidths' => ['sometimes', 'array', 'list', 'min:1', 'max:51'],
+            'content.headers' => ['sometimes', 'array', 'list', 'min:1', 'max:'.$maxColumns],
+            'content.columnWidths' => ['sometimes', 'array', 'list', 'min:1', 'max:'.$maxColumns],
             'content.columnWidths.*' => ['required', 'integer', 'min:120', 'max:1200'],
             'content.headers.*' => ['required', 'string', 'max:255'],
         ];
@@ -120,7 +121,7 @@ class SheetController extends Controller
     {
         $data = $request->validate([
             'version' => ['required', 'integer', 'min:0'],
-            ...$this->contentRules(),
+            ...$this->contentRules(max(51, count($sheet->content['headers'] ?? []))),
         ]);
         abort_unless($sheet->version === $data['version'], 409, 'This sheet changed in another session. Reload before saving again.');
         $incomingRows = collect($data['content']['rows'])->keyBy(fn (array $cells, int $index): string => $cells[0]['rowId'] ?? 'legacy-'.$sheet->id.'-'.$index);
