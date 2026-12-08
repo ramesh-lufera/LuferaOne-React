@@ -6,11 +6,15 @@ use App\Http\Requests\SaveInvoiceRequest;
 use App\Models\Company;
 use App\Services\InvoiceNumbering;
 use App\Services\RoleAccess;
+use App\Services\SignupEmail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -52,12 +56,77 @@ class InvoiceController extends Controller
 
     public function show(Request $request, int $invoice): JsonResponse
     {
+        return response()->json(['invoice' => $this->accessibleInvoice($request, $invoice)]);
+    }
+
+    /** @return array<string, mixed> */
+    private function accessibleInvoice(Request $request, int $invoice): array
+    {
         $invoiceAccess = app(RoleAccess::class)->allows($request->user(), 'invoices');
         $admin = app(RoleAccess::class)->allows($request->user(), 'subscriptions');
         $owns = DB::table('subscriptions')->where('invoice_id', $invoice)->where('user_id', $request->user()->id)->exists();
         abort_unless($invoiceAccess || $admin || $owns, 404);
 
-        return response()->json(['invoice' => $this->data(DB::table('invoices')->where('id', $invoice)->firstOrFail())]);
+        return $this->data(DB::table('invoices')->where('id', $invoice)->firstOrFail());
+    }
+
+    public function send(Request $request, int $invoice, SignupEmail $email): JsonResponse
+    {
+        $data = $this->accessibleInvoice($request, $invoice);
+        Validator::make(['customer_email' => $data['customer_email']], [
+            'customer_email' => ['required', 'email'],
+        ], ['customer_email.required' => 'Add a customer email address before sending.'])->validate();
+        $request->validate(['pdf' => ['required', 'file', 'mimes:pdf', 'max:20480']]);
+        $pdf = $request->file('pdf')->getContent();
+        abort_unless(str_starts_with($pdf, '%PDF-'), 422, 'The attachment must be a PDF.');
+
+        if (config('mail.default') === 'log'
+            && (blank(config('mail.mailers.smtp.username')) || blank(preg_replace('/\s+/', '', (string) config('mail.mailers.smtp.password'))))) {
+            return response()->json([
+                'code' => 'INVOICE_EMAIL_NOT_CONFIGURED',
+                'message' => 'Email sending is not configured. Ask an administrator to save the Username/Email and Gmail App Password on the Credentials page.',
+            ], 503);
+        }
+
+        try {
+            $email->signupMailer()->send('emails.invoice', [
+                'invoice' => $data,
+                ...$this->emailBranding(),
+                'invoiceUrl' => $email->frontendOrigin($request->header('Origin')).'/invoice-preview?id='.$invoice,
+            ], function (Message $message) use ($data, $pdf): void {
+                $filename = preg_replace('/[^a-zA-Z0-9_-]/', '-', $data['invoice_number']).'.pdf';
+                $message->to($data['customer_email'], $data['customer_name'])
+                    ->subject('Invoice '.$data['invoice_number'])
+                    ->attachData($pdf, $filename, ['mime' => 'application/pdf']);
+            });
+        } catch (\Throwable $error) {
+            Log::warning('Unable to send invoice email.', ['invoice_id' => $invoice, 'exception_type' => $error::class]);
+
+            return response()->json(['code' => 'INVOICE_EMAIL_SEND_FAILED', 'message' => 'Unable to send the invoice email. Check the email credentials on the Credentials page and try again.'], 503);
+        }
+
+        return response()->json(['message' => 'Invoice emailed successfully to '.$data['customer_email'].'.']);
+    }
+
+    /** @return array<string, mixed> */
+    private function emailBranding(): array
+    {
+        $company = Company::where('profile_key', 'shared')->first();
+        $disk = Storage::disk('local');
+        $logo = $company?->logo_path && $disk->exists($company->logo_path) ? $disk->get($company->logo_path) : null;
+        $size = $logo ? getimagesizefromstring($logo) : false;
+        $scale = $size ? min(220 / $size[0], 48 / $size[1], 1) : 1;
+        $theme = DB::table('theme_color_settings')->where('id', 1)->first(['color', 'text']);
+
+        return [
+            'logo' => $logo,
+            'logoMime' => $size['mime'] ?? null,
+            'logoWidth' => $size ? max(1, (int) round($size[0] * $scale)) : null,
+            'logoHeight' => $size ? max(1, (int) round($size[1] * $scale)) : null,
+            'buttonBackground' => $theme->color ?? '#198487',
+            'buttonText' => $theme->text ?? '#ffffff',
+            'year' => now()->year,
+        ];
     }
 
     public function update(SaveInvoiceRequest $request, int $invoice, InvoiceNumbering $numbering): JsonResponse

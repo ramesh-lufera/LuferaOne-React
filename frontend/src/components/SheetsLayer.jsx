@@ -88,8 +88,8 @@ export default function SheetsLayer() {
         </div>
         {view === 'cards' ? loading ? <p role="status">Loading sheets…</p> : !result.data.length ? <p>No sheets found.</p> : <div className="saved-sheets-grid">{result.data.map((sheet) => <div key={sheet.id} className="saved-sheet-card"><Link to={`/sheet?id=${sheet.id}`} className="d-block text-reset" aria-label={`Open ${sheet.name}`}>
           <div className="sheet-card-preview" aria-hidden="true"><div>File · Forms</div><div className="sheet-mini-grid">{Array.from({ length: 66 }, (_, index) => <span key={index} />)}</div></div>
-          <div className="sheet-card-body"><div className="d-flex justify-content-between align-items-center mb-16"><span className="sheet-file-icon">▤</span><span>ID: {sheet.id}</span></div><h5>{sheet.name}</h5><p className="mb-4">Last Updated:</p><strong>{new Date(sheet.updated_at || sheet.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</strong></div>
-        </Link><div className="px-24 pb-24">{actions(sheet)}</div></div>)}</div> : <ModuleTable columns={columns}>
+          <div className="sheet-card-body"><div className="d-flex justify-content-between align-items-center mb-2"><span className="sheet-file-icon">▤</span><span class="sheet-id">ID: {sheet.id}</span></div><h5>{sheet.name}</h5><p className="mb-4">Last Updated:</p><strong>{new Date(sheet.updated_at || sheet.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</strong></div>
+        </Link></div>)}</div> : <ModuleTable columns={columns}>
           {loading ? <tr><td colSpan={columns.length} role="status">Loading sheets…</td></tr> : !result.data.length ? <tr><td colSpan={columns.length}>No sheets found.</td></tr> : result.data.map((sheet, index) => <tr key={sheet.id}>
             <td>{(result.from || 1) + index}</td><td><Link to={`/sheet?id=${sheet.id}`}><ModuleTableCell id={`sheet-name-${sheet.id}`}>{sheet.name}</ModuleTableCell></Link></td>
             <td>{new Date(sheet.created_at).toLocaleDateString('en-GB')}</td>

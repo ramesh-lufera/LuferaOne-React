@@ -134,7 +134,7 @@ test('pending action menu focuses without scrolling and returns focus on Escape'
   } finally { focus.mockRestore(); }
 });
 
-test('active plan action opens the right-side summary panel with design-only workflow buttons', async () => {
+test('active plan action opens the summary with an enabled upgrade button', async () => {
   const active = { ...details, status: 'active', stored_status: 'active', expires_at: '2026-12-30T10:00:00+00:00', can_resume: false };
   api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
   show();
@@ -148,9 +148,8 @@ test('active plan action opens the right-side summary panel with design-only wor
   expect(within(dialog).getByText('No add-ons selected')).toBeInTheDocument();
   expect(within(dialog).getByText('No payments found.')).toBeInTheDocument();
   expect(within(dialog).getByRole('heading', { name: 'Order Approvals Management' })).toBeInTheDocument();
-  for (const name of ['Renew', 'Upgrade']) {
-    expect(within(dialog).getByRole('button', { name })).toBeDisabled();
-  }
+  expect(within(dialog).getByRole('button', { name: 'Renew', exact: true })).toBeDisabled();
+  expect(within(dialog).getByRole('button', { name: 'Upgrade', exact: true })).toBeEnabled();
   expect(within(dialog).getByRole('button', { name: 'View More' })).toBeEnabled();
 });
 
@@ -243,4 +242,20 @@ test('customer cannot approve or reject their own order from the popup', async (
   const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
   expect(await within(dialog).findByRole('button', { name: /Approve/ })).toBeDisabled();
   expect(within(dialog).getByRole('button', { name: /Reject/ })).toBeDisabled();
+});
+
+
+test('purchased plans stay pending and expose approval controls instead of continuing checkout', async () => {
+  const purchased = { ...pending, can_resume: false, approval_status: 'pending', status_label: 'Pending' };
+  api.mockImplementation((path) => Promise.resolve(path === '/subscriptions/1'
+    ? { subscription: { ...details, ...purchased } }
+    : page(path.includes('status=pending') ? [purchased] : [])));
+  show();
+  expect(await screen.findByText('Pending approval')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Continue to Cart' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'View Hosting (CHK-000001)' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(await within(dialog).findByRole('button', { name: /Approve/ })).toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: /Reject/ })).toBeInTheDocument();
+  expect(within(dialog).getByText('Pending')).toBeInTheDocument();
 });

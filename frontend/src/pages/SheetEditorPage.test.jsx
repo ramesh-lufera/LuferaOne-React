@@ -190,3 +190,112 @@ test('dragging a header edge resizes its column and auto-saves the width with un
     expect(column.style.width).toBe('370px');
   } finally { window.PointerEvent = previousPointerEvent; }
 });
+
+test('formatting icons show title popovers on hover and keyboard focus', async () => {
+  api.mockResolvedValue({ sheet: { id: 7, name: 'Tasks', version: 0, content: { rows: [Array.from({ length: 4 }, () => ({ value: '' }))] } } });
+  render(<MemoryRouter initialEntries={['/sheet?id=7']}><SheetEditorPage /></MemoryRouter>);
+  const bold = await screen.findByRole('button', { name: 'bold', exact: true });
+  fireEvent.mouseOver(bold);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Bold');
+  fireEvent.mouseOut(bold);
+  await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+  const alignment = screen.getByRole('button', { name: 'Align center' });
+  fireEvent.focus(alignment);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Align center');
+  fireEvent.blur(alignment);
+  await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+});
+
+test('format painter copies formatting only, applies once, and supports undo and redo', async () => {
+  const format = { fontFamily: 'Georgia', fontSize: 18, bold: true, italic: true, underline: true, strikethrough: true, color: '#ff0000', backgroundColor: '#ffff00', textAlign: 'right' };
+  const rows = Array.from({ length: 2 }, () => Array.from({ length: 4 }, () => ({ value: '' })));
+  rows[0][1] = { value: 'Source', ...format };
+  rows[1][2] = { value: 'Keep destination text' };
+  api.mockResolvedValue({ sheet: { id: 7, name: 'Painter', version: 0, content: { rows } } });
+  render(<MemoryRouter initialEntries={['/sheet?id=7']}><SheetEditorPage /></MemoryRouter>);
+  const source = await screen.findByLabelText('Column Field 1 row 1');
+  const target = screen.getByLabelText('Column Field 2 row 2');
+  fireEvent.focus(source);
+  fireEvent.click(screen.getByRole('button', { name: 'Format Painter', exact: true }));
+  expect(screen.getByRole('button', { name: 'Format Painter', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.focus(target);
+  fireEvent.click(target);
+  expect(target).toHaveValue('Keep destination text');
+  expect(target).toHaveStyle({ fontFamily: 'Georgia', fontSize: '18px', fontWeight: 'bold', fontStyle: 'italic', textDecoration: 'underline line-through', color: '#ff0000', backgroundColor: '#ffff00', textAlign: 'right' });
+  expect(screen.getByRole('button', { name: 'Format Painter', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  const untouched = screen.getByLabelText('Column Field 3 row 2');
+  fireEvent.focus(untouched);
+  expect(untouched).toHaveStyle({ fontWeight: 'normal' });
+  fireEvent.click(screen.getByRole('button', { name: 'Undo', exact: true }));
+  expect(target).toHaveStyle({ fontWeight: 'normal' });
+  expect(target).toHaveValue('Keep destination text');
+  fireEvent.click(screen.getByRole('button', { name: 'Redo', exact: true }));
+  expect(target).toHaveStyle({ fontWeight: 'bold' });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Sheet', exact: true }));
+  await waitFor(() => expect(api).toHaveBeenCalledWith('/sheets/7', expect.objectContaining({ method: 'PUT' })));
+  const saved = JSON.parse(api.mock.calls.find(([, options]) => options?.method === 'PUT')[1].body);
+  expect(saved.content.rows[1][2]).toMatchObject({ value: 'Keep destination text', ...format });
+});
+
+test('format painter resets styles to source defaults and can be cancelled', async () => {
+  const rows = [Array.from({ length: 4 }, () => ({ value: '' }))];
+  rows[0][2] = { value: 'Formatted', bold: true, italic: true, underline: true, backgroundColor: '#ff0000', fontSize: 24 };
+  api.mockResolvedValue({ sheet: { id: 7, name: 'Painter', version: 0, content: { rows } } });
+  render(<MemoryRouter initialEntries={['/sheet?id=7']}><SheetEditorPage /></MemoryRouter>);
+  const source = await screen.findByLabelText('Column Field 1 row 1');
+  const target = screen.getByLabelText('Column Field 2 row 1');
+  const painter = screen.getByRole('button', { name: 'Format Painter', exact: true });
+  fireEvent.focus(source);
+  fireEvent.click(painter);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(painter).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.focus(target);
+  expect(target).toHaveStyle({ fontWeight: 'bold' });
+  fireEvent.focus(source);
+  fireEvent.click(painter);
+  fireEvent.click(painter);
+  expect(painter).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(painter);
+  fireEvent.click(target);
+  expect(target).toHaveValue('Formatted');
+  expect(target).toHaveStyle({ fontWeight: 'normal', fontStyle: 'normal', textDecoration: 'none', backgroundColor: '#ffffff', fontSize: '14px' });
+});
+
+test('format painter does not change locked rows', async () => {
+  const rows = Array.from({ length: 2 }, () => Array.from({ length: 4 }, () => ({ value: '' })));
+  rows[0][1] = { value: 'Source', bold: true };
+  rows[1][0] = { value: '', locked: true, rowId: 'locked-row' };
+  api.mockResolvedValue({ sheet: { id: 7, name: 'Painter', version: 0, content: { rows } } });
+  render(<MemoryRouter initialEntries={['/sheet?id=7']}><SheetEditorPage /></MemoryRouter>);
+  fireEvent.focus(await screen.findByLabelText('Column Field 1 row 1'));
+  const painter = screen.getByRole('button', { name: 'Format Painter', exact: true });
+  fireEvent.click(painter);
+  const locked = screen.getByLabelText('Column Field 2 row 2');
+  expect(locked).toBeDisabled();
+  fireEvent.focus(locked);
+  expect(locked).toHaveStyle({ fontWeight: 'normal' });
+  expect(painter).toHaveAttribute('aria-pressed', 'true');
+});
+
+
+test('strikethrough combines with underline and alignment icons apply alignment', async () => {
+  const rows = [Array.from({ length: 4 }, () => ({ value: '' }))];
+  api.mockResolvedValue({ sheet: { id: 7, name: 'Styles', version: 0, content: { rows } } });
+  render(<MemoryRouter initialEntries={['/sheet?id=7']}><SheetEditorPage /></MemoryRouter>);
+  const target = await screen.findByLabelText('Column Field 1 row 1');
+  fireEvent.focus(target);
+  fireEvent.click(screen.getByRole('button', { name: 'underline', exact: true }));
+  const strike = screen.getByRole('button', { name: 'strikethrough', exact: true });
+  fireEvent.click(strike);
+  expect(strike).toHaveAttribute('aria-pressed', 'true');
+  expect(target).toHaveStyle({ textDecoration: 'underline line-through' });
+  for (const align of ['left', 'center', 'right']) {
+    const button = screen.getByRole('button', { name: `Align ${align}` });
+    expect(button.querySelector('svg')).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(target).toHaveStyle({ textAlign: align });
+  }
+  fireEvent.click(strike);
+  expect(target).toHaveStyle({ textDecoration: 'underline' });
+  expect(strike).toHaveAttribute('aria-pressed', 'false');
+});

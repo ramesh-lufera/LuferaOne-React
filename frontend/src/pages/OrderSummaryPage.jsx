@@ -58,7 +58,7 @@ export default function OrderSummaryPage() {
     finally { if (!controller.signal.aborted) setInvoiceLoading(false); }
   }
   function paymentSaved(result) {
-    setRecord((current) => ({ ...current, payments: [result.payment, ...(current.payments || [])] }));
+    setRecord((current) => ({ ...current, ...result.subscription, payments: [result.payment, ...(current.payments || [])] }));
     setNotice(result.message);
     setHistoryOpen(true);
   }
@@ -71,7 +71,7 @@ export default function OrderSummaryPage() {
   const baseTotal = components.reduce((sum, part) => sum + cents(part.base_amount ?? Number(part.total) - Number(part.tax_amount || 0)), 0);
   const paid = payments.reduce((sum, payment) => sum + cents(payment.amount), 0);
   const total = cents(record?.total);
-  const recordPaymentAllowed = record?.can_record_payment && record?.stored_status !== 'pending' && record?.stored_status !== 'cancelled';
+  const recordPaymentAllowed = record?.can_record_payment && record?.payment_status !== 'not_submitted' && record?.stored_status !== 'cancelled';
   const period = record ? `${record.duration_value} ${record.duration_unit[0].toUpperCase()}${record.duration_unit.slice(1)}${Number(record.duration_value) === 1 ? '' : 's'}` : '';
   return <MasterLayout>
     <div className="order-summary-heading"><ModulePageHeader title="Order Summary" actions={<>

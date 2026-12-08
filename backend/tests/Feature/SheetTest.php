@@ -142,10 +142,10 @@ class SheetTest extends TestCase
         $sheet = Sheet::factory()->create();
         $other = Sheet::factory()->create();
         $rows = [array_fill(0, 5, ['value' => ''])];
-        $rows[0][1] = ['value' => 'Alice', 'bold' => true, 'color' => '#8252e9'];
+        $rows[0][1] = ['value' => 'Alice', 'bold' => true, 'strikethrough' => true, 'color' => '#8252e9'];
         $this->getJson('/api/sheets/'.$sheet->id)->assertOk()->assertJsonPath('sheet.id', $sheet->id);
         $this->putJson('/api/sheets/'.$sheet->id, ['version' => 0, 'content' => ['rows' => $rows, 'columnWidths' => [180, 380, 260, 260, 260]]])->assertOk()->assertJsonPath('sheet.version', 1);
-        $this->getJson('/api/sheets/'.$sheet->id)->assertJsonPath('sheet.content.rows.0.1.value', 'Alice')->assertJsonPath('sheet.content.rows.0.1.bold', true)->assertJsonPath('sheet.content.columnWidths.1', 380);
+        $this->getJson('/api/sheets/'.$sheet->id)->assertJsonPath('sheet.content.rows.0.1.value', 'Alice')->assertJsonPath('sheet.content.rows.0.1.bold', true)->assertJsonPath('sheet.content.rows.0.1.strikethrough', true)->assertJsonPath('sheet.content.columnWidths.1', 380);
         $this->assertNull($other->fresh()->content);
         $this->putJson('/api/sheets/'.$sheet->id, ['version' => 0, 'content' => ['rows' => $rows]])->assertConflict();
         $this->putJson('/api/sheets/'.$sheet->id, ['version' => 1, 'content' => ['rows' => $rows, 'columnWidths' => [10]]])->assertUnprocessable();

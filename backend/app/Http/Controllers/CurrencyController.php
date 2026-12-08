@@ -16,6 +16,15 @@ class CurrencyController extends Controller
         return response()->json(['data' => $this->currencies()]);
     }
 
+    public function active(): JsonResponse
+    {
+        $currency = DB::table('currencies')->where('active', true)->orderBy('id')
+            ->first(['code', 'symbol']);
+        abort_unless($currency, 503, 'No active currency is available.');
+
+        return response()->json(['currency' => $currency]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         return $this->save($request);

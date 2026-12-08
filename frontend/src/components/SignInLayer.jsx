@@ -15,7 +15,7 @@ const SignInLayer = ({ onAuthenticated, returnPath, inDialog = false } = {}) => 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = returnPath || searchParams.get('returnTo') || '';
-  const destination = returnTo === '/external/marketplace' ? returnTo : /^\/external\/(?:categories|packages|products)\/[a-zA-Z0-9._-]+\/?$/.test(returnTo) ? returnTo : '/';
+  const destination = /^\/invoice-preview\?id=[1-9][0-9]*$/.test(returnTo) ? returnTo : returnTo === '/external/marketplace' ? returnTo : /^\/external\/(?:categories|packages|products)\/[a-zA-Z0-9._-]+\/?$/.test(returnTo) ? returnTo : '/';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

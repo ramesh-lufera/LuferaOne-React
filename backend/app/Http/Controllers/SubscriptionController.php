@@ -6,6 +6,7 @@ use App\Http\Requests\SaveCheckoutRequest;
 use App\Services\CheckoutQuote;
 use App\Services\RoleAccess;
 use App\Services\SubscriptionInvoicing;
+use App\Services\SubscriptionUpgrades;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -49,7 +50,7 @@ class SubscriptionController extends Controller
             'expires_at' => $record->expires_at ? CarbonImmutable::parse($record->expires_at, 'UTC')->toIso8601String() : null,
             'duration_value' => $record->duration_value, 'duration_unit' => $record->duration_unit,
             'total' => number_format((float) $record->total, 2, '.', ''), 'currency' => $record->currency,
-            'can_manage' => $this->manages($request), 'can_resume' => $record->user_id === $request->user()->id && $record->status === 'pending'];
+            'can_manage' => $this->manages($request), 'can_resume' => $record->user_id === $request->user()->id && ! $record->checkout_request_id && $record->status === 'pending'];
         if ($details) {
             $checkout = DB::table('checkout_requests')->find($record->checkout_request_id);
             $data['payments'] = DB::table('payments')->where('subscription_id', $record->id)->orderByDesc('paid_at')->orderByDesc('id')->get()->map(fn (object $payment): array => ['id' => $payment->id, 'date' => CarbonImmutable::parse($payment->paid_at, 'UTC')->toIso8601String(), 'amount' => number_format($payment->amount_cents / 100, 2, '.', ''), 'payment_method' => $payment->payment_method, 'remarks' => $payment->remarks])->all();
@@ -98,7 +99,7 @@ class SubscriptionController extends Controller
     {
         $record = DB::table('subscriptions')->where('user_id', $request->user()->id)->find($subscription);
         abort_unless($record, 404);
-        abort_unless($record->status === 'pending', 422, 'Only pending plans can be continued in the cart.');
+        abort_unless($record->status === 'pending' && ! $record->checkout_request_id, 422, 'Only pending plans can be continued in the cart.');
         $checkout = DB::table('checkout_requests')->find($record->checkout_request_id);
 
         $item = json_decode($record->source_item, true, flags: JSON_THROW_ON_ERROR);
@@ -158,7 +159,7 @@ class SubscriptionController extends Controller
             if (in_array($data['action'], ['approve', 'reject'], true)) {
                 $checkout = $record->checkout_request_id ? DB::table('checkout_requests')->find($record->checkout_request_id) : null;
                 $rules = array_filter((new SaveCheckoutRequest)->rules(), fn (string $key): bool => $key === 'billing' || str_starts_with($key, 'billing.'), ARRAY_FILTER_USE_KEY);
-                abort_unless($checkout && ! Validator::make(['billing' => json_decode($checkout->billing, true)], $rules)->fails() && ! in_array($record->status, ['pending', 'cancelled'], true), 422, 'Complete and save checkout before reviewing this order.');
+                abort_unless($checkout && ! Validator::make(['billing' => json_decode($checkout->billing, true)], $rules)->fails() && $record->status !== 'cancelled', 422, 'Complete and save checkout before reviewing this order.');
                 $approved = $data['action'] === 'approve';
                 if ($approved) {
                     abort_unless($record->starts_at && $record->expires_at && CarbonImmutable::parse($record->expires_at, 'UTC')->isFuture(), 422, 'Expired plans must be renewed before approval.');
@@ -191,10 +192,14 @@ class SubscriptionController extends Controller
                 $fields += ['status' => 'inactive', 'auto_renewal' => false];
             } elseif ($data['action'] === 'cancel') {
                 abort_unless($record->status === 'pending', 422, 'Only pending plans can be cancelled.');
+                app(SubscriptionUpgrades::class)->cancel($record);
                 $fields += ['status' => 'cancelled', 'auto_renewal' => false];
             } else {
                 abort_unless($this->status($record) === 'active', 422, 'Auto-renewal preferences are available for active plans.');
                 $fields['auto_renewal'] = $data['auto_renewal'];
+            }
+            if (($fields['status'] ?? null) === 'active') {
+                app(SubscriptionUpgrades::class)->activate($record);
             }
             DB::table('subscriptions')->where('id', $subscription)->update($fields);
 

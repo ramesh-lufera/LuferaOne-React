@@ -13,6 +13,8 @@ import InvoiceEditLayer from './InvoiceEditLayer';
 import InvoicePreviewLayer from './InvoicePreviewLayer';
 import InvoiceListLayer from './InvoiceListLayer';
 import { api } from '../services/api';
+import downloadInvoicePdf, { createInvoicePdf } from '../helper/downloadInvoicePdf';
+jest.mock('../helper/downloadInvoicePdf', () => ({ __esModule: true, default: jest.fn(), createInvoicePdf: jest.fn() }));
 jest.mock('../services/api', () => ({ api: jest.fn() }));
 jest.mock('@iconify/react/dist/iconify.js', () => ({ Icon: () => null }));
 jest.mock('uuid', () => ({ v4: () => '00000000-0000-4000-8000-000000000001' }));
@@ -167,4 +169,73 @@ test.each([[3998, 0, 'Proforma Invoice'], [1000, 2998, 'Proforma Invoice'], [0, 
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
   expect(await screen.findByText(title)).toBeInTheDocument();
   expect(screen.queryByText(title === 'Tax Invoice' ? 'Proforma Invoice' : 'Tax Invoice')).not.toBeInTheDocument();
+});
+
+test('downloads only the invoice paper and prevents duplicate downloads while saving', async () => {
+  let finishDownload;
+  downloadInvoicePdf.mockImplementationOnce(() => new Promise((resolve) => { finishDownload = resolve; }));
+  api.mockResolvedValue({ invoice });
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
+  expect(downloadInvoicePdf).toHaveBeenCalledWith(screen.getByRole('article', { name: 'Invoice INV-0001-2026' }), 'INV-0001-2026');
+  expect(screen.getByRole('button', { name: 'Downloading...' })).toBeDisabled();
+  finishDownload();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled());
+});
+
+test('shows a recoverable error when PDF download fails', async () => {
+  downloadInvoicePdf.mockRejectedValueOnce(new Error('PDF export failed'));
+  downloadInvoicePdf.mockResolvedValueOnce();
+  api.mockResolvedValue({ invoice });
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to download the invoice PDF. Please try again.');
+  fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(downloadInvoicePdf).toHaveBeenCalledTimes(2);
+});
+
+
+test('sends the preview PDF and prevents repeat clicks while sending', async () => {
+  let finishSend;
+  const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+  createInvoicePdf.mockResolvedValueOnce(pdf);
+  api.mockImplementation((path, options) => options?.method
+    ? new Promise((resolve) => { finishSend = resolve; })
+    : Promise.resolve({ invoice: { ...invoice, customer_email: 'customer@example.test' } }));
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Send Invoice' }));
+  expect(screen.getByRole('button', { name: 'Sending...' })).toBeDisabled();
+  await waitFor(() => expect(api).toHaveBeenCalledWith('/invoices/4/send', expect.objectContaining({ method: 'POST' })));
+  expect(createInvoicePdf).toHaveBeenCalledWith(screen.getByRole('article'), invoice.invoice_number);
+  const body = api.mock.calls.find(([path]) => path.endsWith('/send'))[1].body;
+  expect(body.get('pdf').size).toBe(pdf.size);
+  expect(body.get('pdf').type).toBe('application/pdf');
+  expect(body.get('customer_email')).toBeNull();
+  finishSend({ message: 'Invoice emailed successfully.' });
+  expect(await screen.findByRole('status')).toHaveTextContent('Invoice emailed successfully.');
+  expect(screen.getByRole('button', { name: 'Send Invoice' })).toBeEnabled();
+});
+
+test('disables sending without a customer email', async () => {
+  api.mockResolvedValue({ invoice });
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  expect(await screen.findByRole('button', { name: 'Send Invoice' })).toBeDisabled();
+});
+
+test.each(['pdf', 'mail'])('shows a recoverable send error after %s failure', async (stage) => {
+  createInvoicePdf.mockImplementationOnce(() => stage === 'pdf'
+    ? Promise.reject(new Error('PDF failed.'))
+    : Promise.resolve(new Blob(['%PDF-1.4'], { type: 'application/pdf' })));
+  api.mockImplementation(async (path, options) => {
+    if (options?.method) throw new Error('Mail failed.');
+    return { invoice: { ...invoice, customer_email: 'customer@example.test' } };
+  });
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Send Invoice' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(stage === 'pdf' ? 'PDF failed.' : 'Mail failed.');
+  expect(screen.getByRole('button', { name: 'Send Invoice' })).toBeEnabled();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  if (stage === 'pdf') expect(api.mock.calls.filter(([, options]) => options?.method)).toHaveLength(0);
 });

@@ -22,3 +22,14 @@ test('shows an actionable backup failure without exposing other server errors', 
   global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503, json: () => Promise.resolve({ code: 'BACKUP_EXPORT_FAILED', message: 'Database export failed. Check the dump utility.' }) });
   await expect(api('/backup/export', { method: 'POST', responseType: 'blob' })).rejects.toThrow('Database export failed. Check the dump utility.');
 });
+
+
+test.each(['INVOICE_EMAIL_NOT_CONFIGURED', 'INVOICE_EMAIL_SEND_FAILED'])('shows the actionable invoice email error %s', async (code) => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503, json: () => Promise.resolve({ code, message: 'Check email settings on the Credentials page.' }) });
+  await expect(api('/invoices/5/send', { method: 'POST' })).rejects.toThrow('Check email settings on the Credentials page.');
+});
+
+test('keeps unexpected server errors private', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({ message: 'Internal SMTP secret' }) });
+  await expect(api('/invoices/5/send', { method: 'POST' })).rejects.toThrow('The server could not complete this request. Please try again.');
+});

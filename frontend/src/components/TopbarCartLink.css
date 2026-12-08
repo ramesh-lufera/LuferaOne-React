@@ -1,0 +1,3 @@
+.topbar-cart-link { position: relative; flex-shrink: 0; text-decoration: none; }
+.topbar-cart-count { position: absolute; top: -5px; right: -6px; display: flex; align-items: center; justify-content: center; min-width: 19px; height: 19px; padding: 0 4px; border: 2px solid var(--white, #fff); border-radius: 999px; background: var(--module-theme-main, #198487); color: var(--module-theme-text, #fff); font-size: 10px; line-height: 1; font-weight: 700; }
+.topbar-cart-link:focus-visible { outline: 2px solid var(--module-theme-main, #198487); outline-offset: 3px; }
