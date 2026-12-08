@@ -66,13 +66,13 @@
   border-color: var(--module-theme-focus) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .modal)
+:is(body[data-saved-module-theme] :where(.dashboard-main-body, .modal), body[data-saved-theme-colors] :where(.category-manage))
 .dt-container .dt-paging .dt-paging-button.current:not(.disabled) {
   background-color: var(--module-theme-main) !important;
   color: var(--module-theme-text) !important;
 }
 
-body[data-saved-module-theme] :where(.dashboard-main-body, .modal)
+:is(body[data-saved-module-theme] :where(.dashboard-main-body, .modal), body[data-saved-theme-colors] :where(.category-manage))
 .dt-container .dt-paging .dt-paging-button:not(:disabled):not(.disabled):is(:hover, :focus-visible) {
   background: var(--module-theme-focus) !important;
   color: var(--module-theme-text) !important;

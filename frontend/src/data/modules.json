@@ -335,7 +335,8 @@
     "key": "marketplace",
     "label": "Marketplace",
     "paths": [
-      "/marketplace"
+      "/marketplace",
+      "/buy-for-customer"
     ]
   },
   {
@@ -553,7 +554,8 @@
     "label": "Sheets",
     "paths": [
       "/sheets",
-      "/sheet"
+      "/sheet",
+      "/form-builder"
     ]
   },
   {
@@ -584,7 +586,8 @@
     "label": "Subscriptions",
     "paths": [
       "/subscriptions",
-      "/subscriptions/order-summary"
+      "/subscriptions/order-summary",
+      "/subscriptions/upgrade"
     ]
   }
 ]

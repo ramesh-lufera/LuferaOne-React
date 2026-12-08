@@ -29,13 +29,16 @@ class MarketplaceTest extends TestCase
     public function test_settings_require_authentication_and_permission(): void
     {
         $this->getJson('/api/settings/marketplace')->assertUnauthorized();
+        $this->getJson('/api/settings/marketplace/purchase-catalog')->assertUnauthorized();
         $this->actingAs(User::factory()->create(), 'sanctum');
         $this->getJson('/api/settings/marketplace')->assertForbidden();
+        $this->getJson('/api/settings/marketplace/purchase-catalog')->assertForbidden();
         $this->postJson('/api/settings/marketplace/sliders', [])->assertForbidden();
         $this->postJson('/api/settings/marketplace/banners', [])->assertForbidden();
         $this->putJson('/api/settings/marketplace/sliders/order', [])->assertForbidden();
         DB::table('roles')->where('name', 'user')->update(['modules' => json_encode(['marketplace'])]);
         $this->getJson('/api/settings/marketplace')->assertOk();
+        $this->getJson('/api/settings/marketplace/purchase-catalog')->assertOk();
     }
 
     public function test_categories_can_be_added_edited_reordered_and_removed(): void
@@ -112,5 +115,31 @@ class MarketplaceTest extends TestCase
         $this->getJson('/api/external/marketplace')->assertOk()
             ->assertJsonPath('sliders.0.items.0.pricing_locked', false)
             ->assertJsonPath('sliders.0.items.0.price', '200.00');
+    }
+
+    public function test_purchase_catalog_includes_inventory_without_marketplace_placements(): void
+    {
+        $category = $this->category('Software');
+        $inventory = [
+            'category_id' => $category, 'title' => 'Software', 'subtitle' => 'For teams', 'description' => 'Full description',
+            'short_description' => 'Manage customers', 'breadcrumb_image_path' => 'banner.png', 'inclusions' => '[]', 'exclusions' => '[]',
+        ];
+        DB::table('products')->insert($inventory + [
+            'name' => 'CRM', 'page_slug' => 'crm', 'product_image_path' => 'cover.png',
+            'price' => 200, 'preview_price' => 240, 'duration_value' => 1, 'duration_unit' => 'month', 'tags' => 'CRM',
+        ]);
+        DB::table('packages')->insert($inventory + [
+            'name' => 'Bundle', 'page_slug' => 'bundle', 'module' => 'Sales', 'package_image_path' => 'cover.png', 'addons' => '[]',
+            'durations' => json_encode([['value' => 1, 'unit' => 'month', 'price' => 200]]),
+        ]);
+        $this->assertDatabaseCount('marketplace_sliders', 0);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum')
+            ->getJson('/api/settings/marketplace/purchase-catalog')->assertOk()
+            ->assertJsonPath('categories.0.name', 'Software')
+            ->assertJsonPath('categories.0.type', 'product')
+            ->assertJsonPath('packages.0.page_slug', 'bundle')
+            ->assertJsonPath('packages.0.durations.0.unit', 'month')
+            ->assertJsonPath('products.0.page_slug', 'crm');
     }
 }

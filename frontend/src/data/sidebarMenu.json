@@ -9,9 +9,9 @@
         "pending": false
       },
       {
-        "path": "/404",
+        "path": "/form-builder",
         "label": "Form Builder",
-        "pending": true
+        "pending": false
       }
     ]
   },
@@ -82,9 +82,10 @@
         "pending": false
       },
       {
-        "path": "/404",
+        "path": "/buy-for-customer",
         "label": "Buy For Customer",
-        "pending": true
+        "pending": false,
+        "permissionKey": "marketplace"
       },
       {
         "path": "/company",

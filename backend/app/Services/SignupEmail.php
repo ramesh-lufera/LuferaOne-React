@@ -21,18 +21,28 @@ class SignupEmail
         DB::afterCommit(fn () => $this->sendWelcomeEmail($user, $loginUrl));
     }
 
-    private function sendWelcomeEmail(User $user, string $loginUrl): void
+    public function sendCustomerWelcome(User $user, ?string $origin): bool
+    {
+        return $this->sendWelcomeEmail($user, $this->frontendOrigin($origin).'/sign-in', verified: false);
+    }
+
+    private function sendWelcomeEmail(User $user, string $loginUrl, bool $verified = true): bool
     {
         try {
             $this->signupMailer()->send(['html' => 'emails.signup-welcome', 'text' => 'emails.signup-welcome-text'], [
                 ...$this->emailBranding(),
                 'name' => $user->name,
                 'loginUrl' => $loginUrl,
+                'verified' => $verified,
             ], function (Message $message) use ($user): void {
                 $message->to($user->email)->subject('Welcome to LuferaOne!');
             });
+
+            return true;
         } catch (\Throwable $error) {
             Log::warning('Unable to send sign-up welcome email.', ['user_id' => $user->id, 'exception_type' => $error::class]);
+
+            return false;
         }
     }
 

@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BankDetailsController;
+use App\Http\Controllers\BuilderFormController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\CompanyController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\SheetAttachmentController;
 use App\Http\Controllers\SheetCommentController;
 use App\Http\Controllers\SheetController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SubscriptionUpgradeController;
 use App\Http\Controllers\TaxController;
 use App\Http\Controllers\TermsConditionController;
 use App\Http\Controllers\ThemeColorPaletteController;
@@ -154,6 +156,9 @@ Route::get('/users', [UserController::class, 'index'])
 Route::post('/users', [UserController::class, 'store'])
     ->middleware(['auth:sanctum', EnsureModuleAccess::class.':users']);
 
+Route::post('/users/customer', [UserController::class, 'storeCustomer'])
+    ->middleware(['auth:sanctum', EnsureModuleAccess::class.':users', 'throttle:10,1']);
+
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':users'])->group(function () {
     Route::get('/users/{user}', [UserController::class, 'show'])->whereNumber('user');
     Route::put('/users/{user}', [UserController::class, 'update'])->whereNumber('user');
@@ -178,6 +183,7 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':invoices'])->grou
     Route::post('/invoices', [InvoiceController::class, 'store']);
     Route::put('/invoices/{invoice}', [InvoiceController::class, 'update'])->whereNumber('invoice');
 });
+Route::post('/invoices/{invoice}/send', [InvoiceController::class, 'send'])->whereNumber('invoice')->middleware(['auth:sanctum', 'throttle:10,1']);
 Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->middleware('auth:sanctum');
 Route::get('/invoices/{invoice}/logo', [InvoiceController::class, 'logo'])
     ->whereNumber('invoice')->middleware(['signed', 'throttle:120,1'])->name('invoices.logo');
@@ -203,6 +209,13 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':terms-conditions'
 });
 
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':sheets'])->group(function () {
+    Route::get('/builder-forms', [BuilderFormController::class, 'index']);
+    Route::post('/builder-forms', [BuilderFormController::class, 'store']);
+    Route::post('/builder-forms/share-email', [BuilderFormController::class, 'shareEmail'])->middleware('throttle:10,1');
+    Route::get('/builder-forms/{form}', [BuilderFormController::class, 'show'])->whereNumber('form');
+    Route::put('/builder-forms/{form}', [BuilderFormController::class, 'update'])->whereNumber('form');
+    Route::patch('/builder-forms/{form}/active', [BuilderFormController::class, 'updateActive'])->whereNumber('form');
+    Route::post('/builder-forms/{form}/submissions', [BuilderFormController::class, 'submit'])->whereNumber('form');
     Route::get('/sheets', [SheetController::class, 'index']);
     Route::post('/sheets', [SheetController::class, 'store']);
     Route::post('/sheets/import', [SheetController::class, 'import']);
@@ -250,6 +263,7 @@ Route::get('/external/products/{product}', [ProductController::class, 'external'
     ->where('product', '[a-z0-9-]+')->middleware('throttle:120,1');
 
 Route::middleware(['auth:sanctum', 'throttle:30,1'])->prefix('checkout')->group(function () {
+    Route::get('/cart', [CheckoutController::class, 'cart']);    
     Route::get('/bank-details', [BankDetailsController::class, 'checkout']);
     Route::post('/remove', [CheckoutController::class, 'remove']);
     Route::post('/draft', [CheckoutController::class, 'draft']);
@@ -263,6 +277,8 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':promotion'])->pre
     Route::post('/', [PromotionController::class, 'store']);
     Route::put('/{promotion}', [PromotionController::class, 'update'])->whereNumber('promotion');
 });
+
+Route::get('/currencies/active', [CurrencyController::class, 'active'])->middleware('throttle:120,1');
 
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':currencies'])->group(function () {
     Route::get('/currencies', [CurrencyController::class, 'index']);
@@ -281,6 +297,7 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':taxes'])->group(f
 
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':marketplace'])->prefix('settings/marketplace')->group(function () {
     Route::get('/', [MarketplaceController::class, 'index']);
+    Route::get('/purchase-catalog', [MarketplaceController::class, 'purchaseCatalog']);
     Route::post('/sliders', [MarketplaceController::class, 'storeSlider']);
     Route::put('/sliders/order', [MarketplaceController::class, 'reorder']);
     Route::put('/sliders/{slider}', [MarketplaceController::class, 'updateSlider'])->whereNumber('slider');
@@ -295,6 +312,8 @@ Route::get('/marketplace/banners/{banner}/images/{slide}', [MarketplaceControlle
 
 Route::middleware(['auth:sanctum', 'throttle:120,1'])->prefix('subscriptions')->group(function () {
     Route::get('/', [SubscriptionController::class, 'index']);
+    Route::get('/{subscription}/upgrade', [SubscriptionUpgradeController::class, 'show'])->whereNumber('subscription');
+    Route::post('/{subscription}/upgrade', [SubscriptionUpgradeController::class, 'store'])->whereNumber('subscription');
     Route::get('/{subscription}', [SubscriptionController::class, 'show'])->whereNumber('subscription');
     Route::post('/{subscription}/payment-invoice', [SubscriptionController::class, 'paymentInvoice'])->whereNumber('subscription');
     Route::post('/{subscription}/support', [SubscriptionController::class, 'support'])->whereNumber('subscription')->middleware('throttle:5,1');

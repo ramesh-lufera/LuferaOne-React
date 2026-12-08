@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\CheckoutQuoteRequest;
 use App\Http\Requests\SaveCheckoutRequest;
+use App\Models\User;
 use App\Services\CheckoutQuote;
+use App\Services\RoleAccess;
 use App\Services\SubscriptionPlans;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +16,16 @@ use Illuminate\Validation\Rule;
 
 class CheckoutController extends Controller
 {
+    public function cart(Request $request): JsonResponse
+    {
+        $items = DB::table('subscriptions')->where('user_id', $request->user()->id)
+            ->where('status', 'pending')->whereNull('checkout_request_id')->orderBy('id')
+            ->pluck('source_item')->map(fn (string $item): array => json_decode($item, true, flags: JSON_THROW_ON_ERROR))
+            ->unique(fn (array $item): string => $item['kind'].':'.$item['filename'])->values()->all();
+ 
+        return response()->json(['items' => $items])->header('Cache-Control', 'private, no-store');
+    }
+
     public function draft(CheckoutQuoteRequest $request, SubscriptionPlans $plans): JsonResponse
     {
         $plans->draft($request->user()->id, $request->validated('items'));
@@ -31,7 +43,7 @@ class CheckoutController extends Controller
         DB::transaction(function () use ($request, $data): void {
             DB::table('users')->where('id', $request->user()->id)->lockForUpdate()->first();
             $query = DB::table('subscriptions')->where('user_id', $request->user()->id)
-                ->where('item_key', $data['kind'].':'.$data['filename'])->where('status', 'pending');
+                ->where('item_key', $data['kind'].':'.$data['filename'])->where('status', 'pending')->whereNull('checkout_request_id');
             if (! empty($data['subscription_id'])) {
                 $query->where('id', $data['subscription_id']);
             } else {
@@ -51,14 +63,20 @@ class CheckoutController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function store(SaveCheckoutRequest $request, CheckoutQuote $quotes): JsonResponse
+    public function store(SaveCheckoutRequest $request, CheckoutQuote $quotes, RoleAccess $access): JsonResponse
     {
         $data = $request->validated();
+        $customerId = isset($data['customer_id']) ? (int) $data['customer_id'] : null;
+        $actor = $request->user();
+        if ($customerId !== null) {
+            abort_unless($access->allows($actor, 'marketplace') && $access->allows($actor, 'users'), 403);
+        }
+        $ownerId = $customerId ?? $actor->id;
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         $created = false;
-        $record = DB::transaction(function () use ($request, $data, $hash, $quotes, &$created): object {
-            DB::table('users')->where('id', $request->user()->id)->lockForUpdate()->first();
-            $existing = DB::table('checkout_requests')->where('user_id', $request->user()->id)
+        $record = DB::transaction(function () use ($data, $hash, $quotes, $access, $customerId, $ownerId, &$created): object {
+            $owner = User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
+            $existing = DB::table('checkout_requests')->where('user_id', $ownerId)
                 ->where('request_key', $data['request_key'])->first();
             if ($existing) {
                 abort_unless(hash_equals($existing->request_hash, $hash), 409, 'This save reference has already been used for different details. Please try again.');
@@ -67,7 +85,7 @@ class CheckoutController extends Controller
             }
             $quote = $quotes->calculate($data['items'], $data['promo_code'] ?? null);
             $id = DB::table('checkout_requests')->insertGetId([
-                'reference' => (string) Str::uuid(), 'user_id' => $request->user()->id,
+                'reference' => (string) Str::uuid(), 'user_id' => $ownerId,
                 'request_key' => $data['request_key'], 'request_hash' => $hash,
                 'billing' => json_encode($data['billing'], JSON_THROW_ON_ERROR),
                 'payment_method' => $data['payment_method'], 'status' => 'unpaid',
@@ -76,11 +94,23 @@ class CheckoutController extends Controller
                 'tax' => $quote['tax'], 'total' => $quote['total'], 'items' => json_encode($quote['items'], JSON_THROW_ON_ERROR),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
-            app(SubscriptionPlans::class)->save(DB::table('checkout_requests')->find($id), $data['items'], $data['resume_subscription_id'] ?? null);
+            $checkout = DB::table('checkout_requests')->find($id);
+            app(SubscriptionPlans::class)->save($checkout, $data['items'], $data['resume_subscription_id'] ?? null);
+            if ($customerId !== null) {
+                $purchasedItems = collect($quote['items'])->where('is_addon', false)->groupBy('kind');
+                $categoryIds = [];
+                foreach ($purchasedItems as $kind => $items) {
+                    $ids = DB::table($kind)->whereIn('id', $items->pluck('id'))->pluck('category_id')->all();
+                    array_push($categoryIds, ...$ids);
+                }
+                $access->grantCategories($owner, $categoryIds);
+            }
             $created = true;
 
-            return DB::table('checkout_requests')->find($id);
+            return $checkout;
         });
+
+        $request->attributes->set('activity_entity_id', $record->id);
 
         return response()->json(['message' => 'Billing details saved. No payment has been taken.',
             'checkout' => ['reference' => $record->reference, 'status' => $record->status,

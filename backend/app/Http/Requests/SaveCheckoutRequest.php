@@ -10,6 +10,7 @@ class SaveCheckoutRequest extends CheckoutQuoteRequest
     {
         return parent::rules() + [
             'resume_subscription_id' => ['nullable', 'integer', 'min:1'],
+            'customer_id' => ['sometimes', 'required', 'integer', 'min:1', 'prohibits:resume_subscription_id'],
             'request_key' => ['required', 'uuid'],
             'payment_method' => ['required', Rule::in(['Bank Transfer', 'Direct Pay', 'PayPal'])],
             'billing' => ['required', 'array:name,email,phone,address,city,state,postal_code,country,business_name'],

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveCategoryRequest;
+use App\Models\Company;
 use App\Services\CategoryPageSlug;
 use App\Services\RoleAccess;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -76,7 +78,36 @@ class CategoryController extends Controller
             $data['packages'] = $this->categoryPackages($record->id, $packagePath);
         }
 
-        return response()->json(['category' => [...$data, ...$this->details($record)]]);
+        $catalog = $record->type === 'product' ? 'products' : 'packages';
+        $purchaseField = 'purchased_'.$catalog;
+        $includesPurchases = in_array($purchaseField, $included, true);
+        if ($includesPurchases) {
+            $data[$purchaseField] = $this->purchasedItems($catalog, $record->id, $user->id);
+            $data['company_full_name'] = Company::where('profile_key', 'shared')->value('full_name');
+        }
+
+        $response = response()->json(['category' => [...$data, ...$this->details($record)]]);
+
+        return $includesPurchases ? $response->header('Cache-Control', 'private, no-store') : $response;
+    }
+
+    private function purchasedItems(string $catalog, int $categoryId, int $userId): Collection
+    {
+        $itemKeys = DB::table($catalog)->where('category_id', $categoryId)->pluck('page_slug')
+            ->map(fn (string $slug): string => $catalog.':'.$slug);
+
+        return DB::table('subscriptions')
+            ->where('user_id', $userId)
+            ->whereIn('item_key', $itemKeys)
+            ->whereNotNull('checkout_request_id')
+            ->whereNotIn('status', ['pending', 'cancelled'])
+            ->orderByDesc('id')
+            ->get(['id', 'name', 'expires_at'])
+            ->map(fn (object $purchase): array => [
+                'id' => $purchase->id,
+                'name' => $purchase->name,
+                'expires_at' => $purchase->expires_at ? CarbonImmutable::parse($purchase->expires_at, 'UTC')->toIso8601String() : null,
+            ]);
     }
 
     public function external(Request $request, string $category): JsonResponse

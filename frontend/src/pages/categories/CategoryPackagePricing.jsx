@@ -20,8 +20,8 @@ export default function CategoryPackagePricing({ packages, external = false, sig
     : options[0] && durationKey(options[0]);
 
   const visiblePackages = packages.flatMap((item) => {
-    const price = item.durations.find((entry) => durationKey(entry) === selected);
-    return price || item.pricing_locked ? [{ item, price }] : [];
+    const term = item.durations.findIndex((entry) => durationKey(entry) === selected);
+    return term >= 0 || item.pricing_locked ? [{ item, term, price: item.durations[term] }] : [];
   });
 
   if (!visiblePackages.length) {
@@ -41,8 +41,8 @@ export default function CategoryPackagePricing({ packages, external = false, sig
         </div>
       )}
       <div key={selected} className="category-package-track" tabIndex={external ? undefined : 0} role="region" aria-label="Package pricing cards">
-        {visiblePackages.map(({ item, price }, index) => {
-          const subject = price && `Package enquiry: ${item.name} (${durationLabel(price)})`;
+        {visiblePackages.map(({ item, term, price }, index) => {
+          const filename = item.page_path.split('/').pop();
 
           return (
             <article key={item.id} className={`category-package-card${!external && index % 2 === 1 ? ' category-package-featured' : ''}`}>
@@ -56,9 +56,9 @@ export default function CategoryPackagePricing({ packages, external = false, sig
                 </span>
               </p> : <p className="category-package-price"><Link to={signInPath}>Sign in to view pricing</Link></p>}
               {external && item.short_description && <p className="category-package-summary">{item.short_description}</p>}
-              {!external && <a className="category-package-choose" href={`mailto:info@luferatech.com?subject=${encodeURIComponent(subject)}`}>
+              {!external && price && <Link className="category-package-choose" to={`/cart?${new URLSearchParams({ type: 'package', item: filename, term })}`}>
                 Choose Package <span className="category-package-arrow" aria-hidden="true" />
-              </a>}
+              </Link>}
               {item.inclusions.length > 0 && (
                 <ul>
                   {(external ? item.inclusions : item.inclusions.slice(0, 5)).map((feature, position) => (
