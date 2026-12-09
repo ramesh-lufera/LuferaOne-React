@@ -25,3 +25,11 @@ test('saving theme colors immediately updates the sidebar variables', async () =
   fireEvent(window, new CustomEvent('saved-theme-colors', { detail: { color: '#dc2626', focus: '#fee2e2', text: '#222222' } }));
   expect(document.body.style.getPropertyValue('--module-theme-main')).toBe('#dc2626');
 });
+
+
+test('category subscription management uses the saved page theme', async () => {
+  window.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ settings }) });
+  render(<MemoryRouter initialEntries={['/categories/lufera/subscriptions/7']}><SavedModuleTheme /></MemoryRouter>);
+  await waitFor(() => expect(document.body.hasAttribute('data-saved-module-theme')).toBe(true));
+  expect(document.body.style.getPropertyValue('--module-theme-main')).toBe(settings.color);
+});

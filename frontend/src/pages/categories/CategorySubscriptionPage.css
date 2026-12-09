@@ -1,0 +1,27 @@
+.category-subscription-page { color: var(--text-primary-light, #1b2334); }
+.category-subscription-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.category-subscription-card { border: 0; border-radius: 8px; box-shadow: 0 8px 14px #17223814; overflow: hidden; }
+.category-subscription-card h2 { font-size: 18px !important; font-weight: 600; padding: 18px 24px; margin: 0; border-bottom: 1px solid var(--border-color, #dce1e9); }
+.category-subscription-card dl { margin: 0; padding: 8px 24px 40px; }
+.category-subscription-card dl > div { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: center; min-height: 61px; padding: 16px 0; border-bottom: 1px solid var(--border-color, #dce1e9); }
+.category-subscription-card dl > div:last-child { border-bottom: 0; }
+.category-subscription-card dt { font-weight: 400; }
+.category-subscription-card dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.category-subscription-approved { color: #198b8e; font-weight: 600; }
+.category-subscription-values dd { justify-self: end; min-width: min(190px, 100%); border: 1px solid var(--border-color, #dce1e9); padding: 3px 8px; }
+.category-subscription-payment { background: #0866ff; color: white; }
+.category-subscription-renew { background: #198754; color: #fff; border: 1px solid #198754; }
+.category-subscription-upgrade { background: #ffc107; color: #111; border: 1px solid #ffc107; }
+.category-subscription-wizard { background: var(--module-theme-main, var(--primary-600)); color: var(--module-theme-text, #fff); }
+.category-subscription-update { text-align: right; }
+.category-subscription-update .btn { min-width: 167px; }
+@media (max-width: 1100px) { .category-subscription-page > .d-grid { grid-template-columns: 1fr auto !important; } .category-subscription-page > .d-grid h6 { grid-row: 1; grid-column: 1 / -1; } }
+@media (max-width: 767px) { .category-subscription-grid { grid-template-columns: 1fr; } .category-subscription-page > .d-grid { grid-template-columns: 1fr !important; } .category-subscription-page > .d-grid > div { justify-self: start !important; justify-content: flex-start !important; } }
+
+.category-subscription-values dd { width: 100%; min-width: 0; border: 0; padding: 0; }
+.category-subscription-values .form-control { min-height: 36px; border-radius: 0; font-size: 14px; }
+.category-subscription-values .invalid-feedback { text-align: left; }
+
+.category-subscription-payment:is(:hover, :focus-visible, :active) { background: #0757d9; color: #fff; }
+.category-subscription-renew:is(:hover, :focus-visible, :active) { background: #157347; color: #fff; border-color: #157347; }
+.category-subscription-upgrade:is(:hover, :focus-visible, :active) { background: #e0a800; color: #111; border-color: #e0a800; }

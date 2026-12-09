@@ -20,7 +20,7 @@
                 <p style="margin:0 0 20px;">Thank you for your business. Your invoice is attached to this email.</p>
                 <table width="100%" cellspacing="0" cellpadding="8" style="border:1px solid #e5e5e5;border-collapse:collapse;font-size:14px;line-height:22px;">
                     <tbody>
-                        <tr><th scope="row" align="left" width="58%" style="padding:8px;font-weight:bold;">Invoice Amount</th><td style="padding:8px;">₹{{ number_format((int) $invoice['total_cents'] / 100, 2) }}</td></tr>
+                        <tr><th scope="row" align="left" width="58%" style="padding:8px;font-weight:bold;">Invoice Amount</th><td style="padding:8px;">{{ $currencySymbol }}{{ number_format((int) $invoice['total_cents'] / 100, 2) }}</td></tr>
                         <tr><th scope="row" align="left" style="padding:8px;font-weight:bold;">Invoice No</th><td style="padding:8px;">{{ $invoice['invoice_number'] }}</td></tr>
                         <tr><th scope="row" align="left" style="padding:8px;font-weight:bold;">Invoice Date</th><td style="padding:8px;">{{ \Illuminate\Support\Carbon::parse($invoice['issued_on'])->format('d/m/Y') }}</td></tr>
                     </tbody>

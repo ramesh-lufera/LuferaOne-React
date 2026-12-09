@@ -55,3 +55,18 @@ test('payment pages allow authenticated users and reject guests', () => {
     expect(canAccessPath(null, path)).toBe(false);
   }
 });
+
+
+test('category subscription details follow category permissions and reject unknown nested paths', () => {
+  for (const path of ['/categories/lufera/subscriptions/7', '/categories/Lufera/subscriptions/7/']) {
+    expect(moduleForPath(path)).toBe('categories');
+    expect(canAccessPath({ modules: ['*'] }, path)).toBe(true);
+    expect(canAccessPath({ modules: ['categories'] }, path)).toBe(true);
+    expect(canAccessPath({ modules: ['category:2'] }, path)).toBe(true);
+    expect(canAccessPath({ modules: [] }, path)).toBe(false);
+    expect(canAccessPath(null, path)).toBe(false);
+  }
+  for (const path of ['/categories/lufera/subscriptions/invalid', '/categories/lufera/subscriptions/0', '/categories/lufera/subscriptions/7/edit']) {
+    expect(canAccessPath({ modules: ['*'] }, path)).toBe(false);
+  }
+});

@@ -31,6 +31,7 @@ import PackageFormPage from '../pages/packages/PackageFormPage';
 import PackagePage from '../pages/packages/PackagePage';
 import CategoriesPage from '../pages/categories/CategoriesPage';
 import CategoryPage from '../pages/categories/CategoryPage';
+import CategorySubscriptionPage from '../pages/categories/CategorySubscriptionPage';
 import ExternalCategoryPage from '../pages/categories/external/ExternalCategoryPage';
 import CompanyPage from '../pages/CompanyPage';
 import CredentialsPage from '../pages/CredentialsPage';
@@ -67,6 +68,7 @@ export default function ApplicationRoutes() {
       <Route path="/cart" element={<CartPage />} />
       <Route path="/products/:filename" element={<ProductPage />} />
       <Route path="/packages/:filename" element={<PackagePage />} />
+      <Route path="/categories/:filename/subscriptions/:id" element={<CategorySubscriptionPage />} />
       <Route path="/categories/:filename" element={<CategoryPage />} />
     </Route>
     <Route element={<RequireAuth allowGuest />}>{renderRoutes('legal')}</Route>

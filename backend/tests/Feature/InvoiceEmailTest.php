@@ -31,22 +31,29 @@ class InvoiceEmailTest extends TestCase
         return UploadedFile::fake()->createWithContent('invoice.pdf', "%PDF-1.4\n1 0 obj<</Type /Catalog>>endobj\n%%EOF");
     }
 
-    public function test_sends_formatted_invoice_and_the_supplied_pdf_to_the_saved_customer(): void
+    public function test_sends_formatted_invoice_and_the_supplied_pdf_to_the_entered_recipient(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
         config(['cors.allowed_origins' => ['http://localhost:5173']]);
         $id = $this->invoice();
+        DB::table('currencies')->update(['active' => false]);
+        DB::table('currencies')->insert([
+            'name' => 'Euro', 'code' => 'EUR', 'symbol' => '€', 'type' => 'Fiat', 'active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
         $pdf = $this->pdf();
         $contents = $pdf->getContent();
         $this->post('/api/invoices/'.$id.'/send', ['pdf' => $pdf, 'customer_email' => 'other@example.test'], ['Accept' => 'application/json'])
-            ->assertOk()->assertJsonPath('message', 'Invoice emailed successfully to customer@example.test.');
+            ->assertOk()->assertJsonPath('message', 'Invoice emailed successfully to other@example.test.');
         $messages = Mail::mailer()->getSymfonyTransport()->messages();
         $this->assertCount(1, $messages);
         $message = $messages->first()->getOriginalMessage();
-        $this->assertSame('customer@example.test', $message->getTo()[0]->getAddress());
+        $this->assertSame('other@example.test', $message->getTo()[0]->getAddress());
+        $this->assertDatabaseHas('invoices', ['id' => $id, 'customer_email' => 'customer@example.test']);
         $this->assertSame('Invoice INV-0001', $message->getSubject());
         $this->assertStringContainsString('Dear <strong>Invoice Customer,</strong>', $message->getHtmlBody());
-        $this->assertStringContainsString('₹50.00', $message->getHtmlBody());
+        $this->assertStringContainsString('€50.00', $message->getHtmlBody());
+        $this->assertStringNotContainsString('₹', $message->getHtmlBody());
         $this->assertStringContainsString('Invoice Amount', $message->getHtmlBody());
         $this->assertStringContainsString('04/12/2026', $message->getHtmlBody());
         $this->assertStringContainsString('View Invoice', $message->getHtmlBody());
@@ -95,9 +102,20 @@ class InvoiceEmailTest extends TestCase
         $this->post('/api/invoices/'.$id.'/send', ['pdf' => UploadedFile::fake()->createWithContent('fake.pdf', 'not a PDF')], ['Accept' => 'application/json'])->assertUnprocessable();
         $missingEmailId = $this->invoice(null);
         $this->post('/api/invoices/'.$missingEmailId.'/send', ['pdf' => $this->pdf()], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('customer_email');
+        $this->post('/api/invoices/'.$id.'/send', ['pdf' => $this->pdf(), 'customer_email' => 'invalid'], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('customer_email');
         $this->actingAs(User::factory()->create(), 'sanctum');
         $this->post('/api/invoices/'.$id.'/send', ['pdf' => $this->pdf()], ['Accept' => 'application/json'])->assertNotFound();
         $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
+    }
+
+    public function test_sends_to_entered_email_without_a_saved_customer_email(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $id = $this->invoice(null);
+        $this->post('/api/invoices/'.$id.'/send', ['pdf' => $this->pdf(), 'customer_email' => 'recipient@example.test'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('message', 'Invoice emailed successfully to recipient@example.test.');
+        $message = Mail::mailer()->getSymfonyTransport()->messages()->first()->getOriginalMessage();
+        $this->assertSame('recipient@example.test', $message->getTo()[0]->getAddress());
     }
 
     public function test_subscription_owner_can_send_their_invoice(): void
@@ -116,8 +134,22 @@ class InvoiceEmailTest extends TestCase
             'duration_value' => 1, 'duration_unit' => 'month', 'total' => 50,
             'components' => '[]', 'created_at' => now(), 'updated_at' => now(),
         ]);
+        $owner->update(['email' => 'updated@example.test']);
         $this->actingAs($owner, 'sanctum');
+        $this->getJson('/api/invoices/'.$id)->assertOk()
+            ->assertJsonPath('invoice.recipient_email', 'updated@example.test')
+            ->assertJsonPath('invoice.customer_email', 'customer@example.test');
         $this->post('/api/invoices/'.$id.'/send', ['pdf' => $this->pdf()], ['Accept' => 'application/json'])->assertOk();
+    }
+
+    public function test_missing_active_currency_does_not_send_an_invoice(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $id = $this->invoice();
+        DB::table('currencies')->update(['active' => false]);
+        $this->post('/api/invoices/'.$id.'/send', ['pdf' => $this->pdf()], ['Accept' => 'application/json'])
+            ->assertStatus(503);
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
     }
 
     public function test_missing_mail_configuration_returns_an_actionable_error_without_sending(): void

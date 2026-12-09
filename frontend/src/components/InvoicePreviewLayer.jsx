@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Modal } from 'react-bootstrap';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Icon } from '@iconify/react/dist/iconify.js';
 import { api } from '../services/api';
@@ -23,11 +24,14 @@ export default function InvoicePreviewLayer() {
   const paperRef = useRef(null);
   const [downloading, setDownloading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState('');
   const [sendError, setSendError] = useState('');
   const [downloadError, setDownloadError] = useState('');
   useEffect(() => {
     setInvoice(null);
     setPaymentOpen(false);
+    setSendOpen(false);
     setNotice('');
     if (!/^[1-9][0-9]*$/.test(id || '')) { setError('Select an invoice from the Invoice List.'); return; }
     const controller = new AbortController();
@@ -48,8 +52,9 @@ export default function InvoicePreviewLayer() {
   function printInvoice() {
     window.print();
   }
-  async function sendInvoice() {
-    if (!currency || sending || !paperRef.current || !invoice.customer_email) return;
+  async function sendInvoice(event) {
+    event.preventDefault();
+    if (!event.currentTarget.reportValidity() || !currency || sending || !paperRef.current) return;
     setSending(true);
     setSendError('');
     setNotice('');
@@ -57,8 +62,10 @@ export default function InvoicePreviewLayer() {
       const pdf = await createInvoicePdf(paperRef.current, invoice.invoice_number);
       const body = new FormData();
       body.append('pdf', pdf, 'invoice.pdf');
+      body.append('customer_email', recipientEmail.trim());
       const result = await api(`/invoices/${invoice.id}/send`, { method: 'POST', body });
       setNotice(result.message);
+      setSendOpen(false);
     } catch (failure) {
       setSendError(failure.message || 'Unable to send the invoice. Please try again.');
     } finally {
@@ -88,13 +95,12 @@ export default function InvoicePreviewLayer() {
     <div className="invoice-preview-toolbar">
       {invoice.can_edit && <Link className="btn btn-primary invoice-tool invoice-tool-edit" to={`/invoice-edit?id=${invoice.id}`}><Icon icon="lucide:edit" aria-hidden="true" />Edit Invoice</Link>}
       <button type="button" className="btn btn-primary invoice-tool invoice-tool-payment" disabled={!invoice.can_record_payment} onClick={() => { setNotice(''); setPaymentOpen(true); }}><Icon icon="lucide:clipboard" aria-hidden="true" />Record Payment</button>
-      <button type="button" className="btn btn-primary invoice-tool invoice-tool-send" disabled={!currency || sending || !invoice.customer_email} title={!invoice.customer_email ? 'Add a customer email address before sending.' : undefined} onClick={sendInvoice}><Icon icon="lucide:send" aria-hidden="true" />{sending ? 'Sending...' : 'Send Invoice'}</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-send" disabled={!currency || sending} onClick={() => { setRecipientEmail(''); setSendError(''); setNotice(''); setSendOpen(true); }}><Icon icon="lucide:send" aria-hidden="true" />{sending ? 'Sending...' : 'Send Invoice'}</button>
       <button type="button" className="btn btn-primary invoice-tool invoice-tool-print" disabled={!currency} onClick={() => printInvoice()}><Icon icon="lucide:printer" aria-hidden="true" />Print</button>
       <button type="button" className="btn btn-primary invoice-tool invoice-tool-pdf" disabled={!currency || downloading} onClick={downloadPdf}><Icon icon="lucide:file-down" aria-hidden="true" />{downloading ? 'Downloading...' : 'Download PDF'}</button>
     </div>
     {currencyError && <div role="alert" className="alert alert-danger m-24 invoice-preview-notice">Unable to load the active currency. <button type="button" className="btn btn-sm btn-outline-danger" onClick={retryCurrency}>Try again</button></div>}
     {notice && <div role="status" className="alert alert-success m-24 invoice-preview-notice">{notice}</div>}
-    {sendError && <div role="alert" className="alert alert-danger m-24 invoice-preview-notice">{sendError}</div>}
     {downloadError && <div role="alert" className="alert alert-danger m-24 invoice-preview-notice">{downloadError}</div>}
     <div className="invoice-preview-content"><article ref={paperRef} className="invoice-preview-paper" aria-label={`Invoice ${invoice.invoice_number}`}>
       <header className="invoice-paper-header">
@@ -112,6 +118,17 @@ export default function InvoicePreviewLayer() {
       {notes && <p className="invoice-paper-notes">{notes}</p>}
       <footer className="invoice-paper-footer">Crafted with ease using {invoice.invoice_settings_logo_url ? <img src={invoice.invoice_settings_logo_url} alt="Invoice settings logo" /> : <strong>{company.site_title || company.full_name || 'Lufera'}</strong>}</footer>
     </article></div>
+    <Modal show={sendOpen} onHide={() => { if (!sending) setSendOpen(false); }} centered className="send-invoice-modal" aria-labelledby="send-invoice-title" backdrop={sending ? 'static' : true} keyboard={!sending}>
+      <Modal.Header closeButton={!sending}><Modal.Title id="send-invoice-title">Send Invoice</Modal.Title></Modal.Header>
+      <form onSubmit={sendInvoice}>
+        <Modal.Body>
+          {sendError && <div role="alert" className="alert alert-danger">{sendError}</div>}
+          <label className="form-label" htmlFor="send-invoice-email">Enter the Email ID you want to send: <span className="text-danger">*</span></label>
+          <input id="send-invoice-email" name="customer_email" type="email" className="form-control" required autoFocus maxLength={254} value={recipientEmail} disabled={sending} onChange={(event) => setRecipientEmail(event.target.value)} />
+        </Modal.Body>
+        <Modal.Footer><button type="button" className="btn btn-secondary" disabled={sending} onClick={() => setSendOpen(false)}>Close</button><button type="submit" className="btn btn-primary" disabled={sending}>{sending ? 'Sending...' : 'Send'}</button></Modal.Footer>
+      </form>
+    </Modal>
     <RecordPaymentModal balanceCents={balance} show={paymentOpen} onHide={() => setPaymentOpen(false)} invoiceId={invoice.id} invoiceNumber={invoice.invoice_number} onSave={(payload) => api('/payments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })} onSaved={paymentSaved} />
   </div>;
 }

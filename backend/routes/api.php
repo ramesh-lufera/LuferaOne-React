@@ -320,6 +320,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->prefix('subscriptions')->
     Route::post('/{subscription}/payment-invoice', [SubscriptionController::class, 'paymentInvoice'])->whereNumber('subscription');
     Route::post('/{subscription}/support', [SubscriptionController::class, 'support'])->whereNumber('subscription')->middleware('throttle:5,1');
     Route::get('/{subscription}/cart', [SubscriptionController::class, 'cart'])->whereNumber('subscription');
+    Route::put('/{subscription}/management-settings', [SubscriptionController::class, 'updateManagementSettings'])->whereNumber('subscription');
     Route::patch('/{subscription}', [SubscriptionController::class, 'update'])->whereNumber('subscription');
 });
 
