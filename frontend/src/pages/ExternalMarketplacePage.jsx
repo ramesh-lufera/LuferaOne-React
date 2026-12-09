@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Modal } from 'react-bootstrap';
 import SignInLayer from '../components/SignInLayer';
 import useCompanyBranding from '../helper/useCompanyBranding';
+import useActiveCurrency from '../helper/useActiveCurrency';
 import { getToken } from '../helper/auth';
 import { api } from '../services/api';
 import './ExternalMarketplacePage.css';
@@ -18,10 +19,10 @@ const cartPath = (item, type, duration) => {
   const term = type === 'package' ? Math.max(0, item.durations?.findIndex((entry) => entry.duration === duration) ?? 0) : 0;
   return `/cart?${new URLSearchParams({ type, item: filename, term })}`;
 };
-const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value));
 
 export default function ExternalMarketplacePage() {
   const branding = useCompanyBranding();
+  const { money, error: currencyError, retry: retryCurrency } = useActiveCurrency();
   const location = useLocation();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -70,6 +71,7 @@ export default function ExternalMarketplacePage() {
       </div></header>
       <main className="marketplace-container">
         <h1 className="visually-hidden">Marketplace</h1>
+        {currencyError && <p role="alert">Unable to load the active currency. <button type="button" onClick={retryCurrency}>Try again</button></p>}
         {error ? <p role="alert">{error} <button onClick={() => setAttempt((value) => value + 1)}>Try again</button></p> : !data ? <p role="status">Loading marketplace…</p> : <>
           {slide && <section className="marketplace-hero-section" aria-label="Marketplace banners" aria-roledescription="carousel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
             <div className="marketplace-hero-viewport"><div className="marketplace-hero-track" style={{ transform: `translate3d(-${index * 100}%, 0, 0)` }}>
@@ -81,7 +83,7 @@ export default function ExternalMarketplacePage() {
             </div></div>
             {slides.length > 1 && <div className="marketplace-hero-controls"><button aria-label="Previous banner" onClick={() => setActiveSlide((value) => (value - 1 + slides.length) % slides.length)}>‹</button><div className="marketplace-hero-pagination">{slides.map((_, i) => <button key={i} className={i === index ? 'active' : ''} aria-label={`Go to banner ${i + 1}`} aria-current={i === index ? 'true' : undefined} onClick={() => setActiveSlide(i)} />)}<button className="marketplace-play" aria-label={playing ? 'Pause slideshow' : 'Play slideshow'} onClick={() => setPlaying(!playing)}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">{playing ? <><rect x="3" y="3" width="4" height="10" rx="1" /><rect x="9" y="3" width="4" height="10" rx="1" /></> : <path d="M5 2.5v11L13 8Z" />}</svg></button><span className="visually-hidden" aria-live="polite">{index + 1} / {slides.length}</span></div><button aria-label="Next banner" onClick={() => setActiveSlide((value) => (value + 1) % slides.length)}>›</button></div>}
           </section>}
-          <div id="marketplace-products">{data.sliders?.map((category) => <CategorySection key={category.id} category={category} />)}</div>
+          <div id="marketplace-products">{data.sliders?.map((category) => <CategorySection key={category.id} money={money} category={category} />)}</div>
           {!data.sliders?.length && !slides.length && <p>No marketplace items available.</p>}
         </>}
       </main>
@@ -91,7 +93,7 @@ export default function ExternalMarketplacePage() {
   </div>;
 }
 
-function CategorySection({ category }) {
+function CategorySection({ category, money }) {
   const track = useRef(null);
   const [duration, setDuration] = useState('');
   const items = category.items ?? [];
@@ -135,16 +137,16 @@ function CategorySection({ category }) {
     {durations.length > 1 && <div className="marketplace-duration-tabs" role="group" aria-label={`${category.category_name} duration`}>{durations.map((value) => <button key={value} aria-pressed={value === selectedDuration} onClick={() => setDuration(value)}>{value}</button>)}</div>}
     <div className="marketplace-catalog-slider">{!headerNavigation && visibleItems.length > (category.type === 'package' ? 3 : 1) && <div className="marketplace-category-arrows"><button aria-label={`Previous ${category.category_name}`} onClick={() => scroll(-1)}>←</button><button aria-label={`Next ${category.category_name}`} onClick={() => scroll(1)}>›</button></div>}
     <div className="marketplace-catalog-track" ref={track} tabIndex={visibleItems.length ? 0 : undefined} aria-label={`${category.category_name} items`}>
-      {visibleItems.map((item, index) => category.type === 'package' ? <PricingCard key={item.id} item={item} duration={selectedDuration} highlighted={index % 3 === 1} /> : <CatalogCard key={item.id} item={item} duration={selectedDuration} categoryName={category.category_name} featured={featuredLayout} compact={compactLayout} />)}
+      {visibleItems.map((item, index) => category.type === 'package' ? <PricingCard money={money} key={item.id} item={item} duration={selectedDuration} highlighted={index % 3 === 1} /> : <CatalogCard money={money} key={item.id} item={item} duration={selectedDuration} categoryName={category.category_name} featured={featuredLayout} compact={compactLayout} />)}
     </div>
     </div>
     {!visibleItems.length && <p className="marketplace-category-empty">{category.requires_login ? 'Sign in to explore this category.' : 'No items available in this category yet.'}</p>}
   </section>;
 }
 
-function CatalogCard({ item, duration, categoryName, featured, compact }) {
-  if (compact) return <CompactProductCard item={item} />;
-  if (featured) return <FeaturedProductCard item={item} categoryName={categoryName} />;
+function CatalogCard({ item, duration, categoryName, featured, compact, money }) {
+  if (compact) return <CompactProductCard money={money} item={item} />;
+  if (featured) return <FeaturedProductCard money={money} item={item} categoryName={categoryName} />;
   const variant = item.durations?.find((entry) => entry.duration === duration);
   const price = item.type === 'package' ? variant?.price : item.price;
   const oldPrice = item.type === 'package' ? variant?.preview_price : item.preview_price;
@@ -162,7 +164,7 @@ function CatalogCard({ item, duration, categoryName, featured, compact }) {
   </article>;
 }
 
-function PricingCard({ item, duration, highlighted }) {
+function PricingCard({ item, duration, highlighted, money }) {
   const [expanded, setExpanded] = useState(false);
   const variant = item.durations?.find((entry) => entry.duration === duration);
   const features = [
@@ -170,14 +172,13 @@ function PricingCard({ item, duration, highlighted }) {
     ...(item.exclusions ?? []).map((text) => ({ text, included: false })),
   ];
   const period = variant?.duration?.replace(/^1\s+/, '').replace(/^(\d+\s+)?([a-z])/, (_, prefix = '', first) => prefix + first.toUpperCase());
-  const price = (value) => Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   return <article className={`marketplace-catalog-card marketplace-pricing-card${highlighted ? ' is-highlighted' : ''}`} data-expanded={expanded}>
     <h3>{item.title || item.name}</h3>
     <p className="marketplace-plan-subtitle">{item.subtitle}</p>
     <div className="marketplace-plan-price">
       {item.pricing_locked ? <p>Sign in to view pricing</p> : !variant ? <p>Unavailable for {duration}</p> : <>
-        <div className="marketplace-plan-old-price">{variant.preview_price != null && variant.preview_price !== '' && <del>₹{price(variant.preview_price)}</del>}</div>
-        <div className="marketplace-plan-price-row"><strong className="marketplace-current-price">₹ {price(variant.price)}</strong><span>/{period}</span></div>
+        <div className="marketplace-plan-old-price">{variant.preview_price != null && variant.preview_price !== '' && <del>{money(variant.preview_price)}</del>}</div>
+        <div className="marketplace-plan-price-row"><strong className="marketplace-current-price">{money(variant.price)}</strong><span>/{period}</span></div>
       </>}
     </div>
     <Link className="marketplace-choose-plan" to={cartPath(item, 'package', duration)}>Choose Package <span aria-hidden="true"><i className="fa-solid fa-arrow-up-right-from-square" /></span></Link>
@@ -186,7 +187,7 @@ function PricingCard({ item, duration, highlighted }) {
   </article>;
 }
 
-function FeaturedProductCard({ item, categoryName }) {
+function FeaturedProductCard({ item, categoryName, money }) {
   return <article className="marketplace-catalog-card marketplace-featured-product">
     <img className="marketplace-card-image" src={item.image_url || item.banner_url} alt={item.name} loading="lazy" />
     <div className="marketplace-card-content"><div>
@@ -200,14 +201,13 @@ function FeaturedProductCard({ item, categoryName }) {
   </article>;
 }
 
-function CompactProductCard({ item }) {
-  const price = (value) => Number(value).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 });
+function CompactProductCard({ item, money }) {
   return <article className="marketplace-catalog-card marketplace-compact-product">
     <img className="marketplace-card-image" src={item.image_url || item.banner_url} alt={item.name} loading="lazy" />
     <div className="marketplace-card-content"><div>
       <h3><Link to={item.page_path}>{item.name}</Link></h3>
       <p className="marketplace-compact-summary">{item.short_description}</p>
-      {item.pricing_locked ? <p>Sign in to view pricing</p> : <div className="marketplace-compact-price"><strong className="marketplace-current-price">{price(item.price)}</strong>{item.preview_price != null && item.preview_price !== '' && <del>{price(item.preview_price)}</del>}</div>}
+      {item.pricing_locked ? <p>Sign in to view pricing</p> : <div className="marketplace-compact-price"><strong className="marketplace-current-price">{money(item.price)}</strong>{item.preview_price != null && item.preview_price !== '' && <del>{money(item.preview_price)}</del>}</div>}
       <div className="marketplace-card-actions"><Link className="marketplace-button" to={cartPath(item, 'product')}>Buy Now</Link><Link className="marketplace-button" to={item.page_path}>View More</Link></div>
     </div></div>
   </article>;

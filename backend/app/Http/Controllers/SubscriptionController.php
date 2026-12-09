@@ -54,6 +54,7 @@ class SubscriptionController extends Controller
         if ($details) {
             $checkout = DB::table('checkout_requests')->find($record->checkout_request_id);
             $data['payments'] = DB::table('payments')->where('subscription_id', $record->id)->orderByDesc('paid_at')->orderByDesc('id')->get()->map(fn (object $payment): array => ['id' => $payment->id, 'date' => CarbonImmutable::parse($payment->paid_at, 'UTC')->toIso8601String(), 'amount' => number_format($payment->amount_cents / 100, 2, '.', ''), 'payment_method' => $payment->payment_method, 'remarks' => $payment->remarks])->all();
+            $data['upgrade'] = app(SubscriptionUpgrades::class)->orderSummary($record);
             $data += ['components' => json_decode($record->components, true, flags: JSON_THROW_ON_ERROR),
                 'billing' => json_decode($checkout->billing ?? '{}', true, flags: JSON_THROW_ON_ERROR),
                 'payment_method' => $checkout->payment_method ?? 'Bank Transfer', 'payment_status' => $checkout->status ?? 'not_submitted', 'promo_code' => $checkout->promo_code ?? null];

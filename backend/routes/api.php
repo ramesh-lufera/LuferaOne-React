@@ -215,6 +215,7 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':sheets'])->group(
     Route::get('/builder-forms/{form}', [BuilderFormController::class, 'show'])->whereNumber('form');
     Route::put('/builder-forms/{form}', [BuilderFormController::class, 'update'])->whereNumber('form');
     Route::patch('/builder-forms/{form}/active', [BuilderFormController::class, 'updateActive'])->whereNumber('form');
+    Route::patch('/builder-forms/{form}/field-review', [BuilderFormController::class, 'reviewField'])->whereNumber('form');
     Route::post('/builder-forms/{form}/submissions', [BuilderFormController::class, 'submit'])->whereNumber('form');
     Route::get('/sheets', [SheetController::class, 'index']);
     Route::post('/sheets', [SheetController::class, 'store']);
@@ -263,7 +264,7 @@ Route::get('/external/products/{product}', [ProductController::class, 'external'
     ->where('product', '[a-z0-9-]+')->middleware('throttle:120,1');
 
 Route::middleware(['auth:sanctum', 'throttle:30,1'])->prefix('checkout')->group(function () {
-    Route::get('/cart', [CheckoutController::class, 'cart']);    
+    Route::get('/cart', [CheckoutController::class, 'cart']);
     Route::get('/bank-details', [BankDetailsController::class, 'checkout']);
     Route::post('/remove', [CheckoutController::class, 'remove']);
     Route::post('/draft', [CheckoutController::class, 'draft']);
@@ -314,6 +315,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->prefix('subscriptions')->
     Route::get('/', [SubscriptionController::class, 'index']);
     Route::get('/{subscription}/upgrade', [SubscriptionUpgradeController::class, 'show'])->whereNumber('subscription');
     Route::post('/{subscription}/upgrade', [SubscriptionUpgradeController::class, 'store'])->whereNumber('subscription');
+    Route::post('/{subscription}/upgrade-confirmation', [SubscriptionUpgradeController::class, 'confirmation'])->whereNumber('subscription')->middleware('throttle:5,1');
     Route::get('/{subscription}', [SubscriptionController::class, 'show'])->whereNumber('subscription');
     Route::post('/{subscription}/payment-invoice', [SubscriptionController::class, 'paymentInvoice'])->whereNumber('subscription');
     Route::post('/{subscription}/support', [SubscriptionController::class, 'support'])->whereNumber('subscription')->middleware('throttle:5,1');

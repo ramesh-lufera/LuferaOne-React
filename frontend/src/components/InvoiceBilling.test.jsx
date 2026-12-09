@@ -5,6 +5,7 @@ import {
   fireEvent,
   waitFor,
   cleanup,
+  within,
 } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
@@ -22,6 +23,9 @@ afterEach(() => {
   cleanup();
   jest.clearAllMocks();
 });
+const mockApi = (result) => api.mockImplementation((path, options) => path === '/currencies/active'
+  ? Promise.resolve({ currency: { code: 'EUR', symbol: '€' } })
+  : typeof result === 'function' ? result(path, options) : Promise.resolve(result));
 const invoice = {
   id: 4,
   invoice_number: 'INV-0001-2026',
@@ -50,7 +54,7 @@ const invoice = {
 
 test('creates through the billing page and reuses the request key on a failed save retry', async () => {
   let attempts = 0;
-  api.mockImplementation(async (path, options) => {
+  mockApi(async (path, options) => {
     if (!options?.method)
       return { next_invoice_number: 'INV-0001-2026', logo_url: null };
     attempts += 1;
@@ -92,7 +96,7 @@ test('creates through the billing page and reuses the request key on a failed sa
 });
 
 test('edits saved invoice content while keeping its original number and historical logo', async () => {
-  api.mockImplementation(async (path, options) =>
+  mockApi(async (path, options) =>
     options?.method ? { invoice } : { invoice },
   );
   render(
@@ -120,7 +124,7 @@ test('edits saved invoice content while keeping its original number and historic
 });
 
 test('list and preview display the persisted invoice number with working record links', async () => {
-  api.mockResolvedValue({
+  mockApi({
     data: [invoice],
     from: 1,
     to: 1,
@@ -141,8 +145,9 @@ test('list and preview display the persisted invoice number with working record 
   ).toHaveAttribute('href', '/invoice-edit?id=4');
   expect(screen.getByRole('columnheader', { name: 'Plan' })).toBeInTheDocument();
   expect(screen.getByText('Sheets Growth')).toBeInTheDocument();
+  expect(await screen.findByText('€39.98')).toBeInTheDocument();
   list.unmount();
-  api.mockResolvedValue({ invoice });
+  mockApi({ invoice });
   render(
     <MemoryRouter initialEntries={['/invoice-preview?id=4']}>
       <InvoicePreviewLayer />
@@ -151,7 +156,7 @@ test('list and preview display the persisted invoice number with working record 
   expect(await screen.findByText('INV-0001-2026')).toBeInTheDocument();
   expect(screen.getByText('Saved Customer')).toBeInTheDocument();
   expect(screen.getByText('Balance Due')).toBeInTheDocument();
-  expect(screen.getAllByText('₹39.98').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('€39.98').length).toBeGreaterThan(0);
   expect(screen.getByText('Thirty Nine and Ninety Eight Paise Only')).toBeInTheDocument();
   expect(screen.getByAltText('Company logo')).toHaveAttribute(
     'src',
@@ -165,7 +170,7 @@ test('list and preview display the persisted invoice number with working record 
 
 
 test.each([[3998, 0, 'Proforma Invoice'], [1000, 2998, 'Proforma Invoice'], [0, 3998, 'Tax Invoice']])('invoice heading follows remaining balance %s', async (balance, paid, title) => {
-  api.mockResolvedValue({ invoice: { ...invoice, balance_cents: balance, paid_cents: paid } });
+  mockApi({ invoice: { ...invoice, balance_cents: balance, paid_cents: paid } });
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
   expect(await screen.findByText(title)).toBeInTheDocument();
   expect(screen.queryByText(title === 'Tax Invoice' ? 'Proforma Invoice' : 'Tax Invoice')).not.toBeInTheDocument();
@@ -174,7 +179,7 @@ test.each([[3998, 0, 'Proforma Invoice'], [1000, 2998, 'Proforma Invoice'], [0, 
 test('downloads only the invoice paper and prevents duplicate downloads while saving', async () => {
   let finishDownload;
   downloadInvoicePdf.mockImplementationOnce(() => new Promise((resolve) => { finishDownload = resolve; }));
-  api.mockResolvedValue({ invoice });
+  mockApi({ invoice });
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
   expect(downloadInvoicePdf).toHaveBeenCalledWith(screen.getByRole('article', { name: 'Invoice INV-0001-2026' }), 'INV-0001-2026');
@@ -186,7 +191,7 @@ test('downloads only the invoice paper and prevents duplicate downloads while sa
 test('shows a recoverable error when PDF download fails', async () => {
   downloadInvoicePdf.mockRejectedValueOnce(new Error('PDF export failed'));
   downloadInvoicePdf.mockResolvedValueOnce();
-  api.mockResolvedValue({ invoice });
+  mockApi({ invoice });
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Unable to download the invoice PDF. Please try again.');
@@ -201,7 +206,7 @@ test('sends the preview PDF and prevents repeat clicks while sending', async () 
   let finishSend;
   const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
   createInvoicePdf.mockResolvedValueOnce(pdf);
-  api.mockImplementation((path, options) => options?.method
+  mockApi((path, options) => options?.method
     ? new Promise((resolve) => { finishSend = resolve; })
     : Promise.resolve({ invoice: { ...invoice, customer_email: 'customer@example.test' } }));
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
@@ -219,7 +224,7 @@ test('sends the preview PDF and prevents repeat clicks while sending', async () 
 });
 
 test('disables sending without a customer email', async () => {
-  api.mockResolvedValue({ invoice });
+  mockApi({ invoice });
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
   expect(await screen.findByRole('button', { name: 'Send Invoice' })).toBeDisabled();
 });
@@ -228,7 +233,7 @@ test.each(['pdf', 'mail'])('shows a recoverable send error after %s failure', as
   createInvoicePdf.mockImplementationOnce(() => stage === 'pdf'
     ? Promise.reject(new Error('PDF failed.'))
     : Promise.resolve(new Blob(['%PDF-1.4'], { type: 'application/pdf' })));
-  api.mockImplementation(async (path, options) => {
+  mockApi(async (path, options) => {
     if (options?.method) throw new Error('Mail failed.');
     return { invoice: { ...invoice, customer_email: 'customer@example.test' } };
   });
@@ -238,4 +243,47 @@ test.each(['pdf', 'mail'])('shows a recoverable send error after %s failure', as
   expect(screen.getByRole('button', { name: 'Send Invoice' })).toBeEnabled();
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   if (stage === 'pdf') expect(api.mock.calls.filter(([, options]) => options?.method)).toHaveLength(0);
+});
+
+test.each([
+  { balance_cents: 0, paid_cents: 3998 },
+  { paid_cents: 3998 },
+  { total_cents: 0, paid_cents: 0, balance_cents: 0 },
+])('Record Payment shows a completed-payment alert for an invoice with no balance due', async (amounts) => {
+  mockApi({ invoice: { ...invoice, ...amounts, can_record_payment: true } });
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Record Payment' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Record Payment' });
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('Full payment completed for this invoice. No balance is due.');
+  expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(within(dialog).getByLabelText(/Enter Amount/)).toBeDisabled();
+  expect(api.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+});
+
+test('Record Payment opens the payment form when the invoice still has a balance due', async () => {
+  mockApi({ invoice: { ...invoice, balance_cents: 2998, paid_cents: 1000, can_record_payment: true } });
+  render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Record Payment' }));
+  expect(await screen.findByRole('dialog', { name: 'Record Payment' })).toBeInTheDocument();
+  expect(screen.queryByText(/Full payment completed/)).not.toBeInTheDocument();
+});
+
+
+test('active currency formats every invoice amount and retries failures before export', async () => {
+  api.mockImplementation((path) => path === '/currencies/active'
+    ? Promise.reject(new Error('Currency unavailable'))
+    : Promise.resolve({ invoice: { ...invoice, customer_email: 'customer@example.test', paid_cents: 1000, balance_cents: 2998,
+      items: [{ ...invoice.items[0], rate_cents: 1800, tax_cents: 398 }] } }));
+  const { container } = render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load the active currency');
+  expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Send Invoice' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Print' })).toBeDisabled();
+  expect(container).not.toHaveTextContent('₹');
+  api.mockImplementation((path) => path === '/currencies/active' ? Promise.resolve({ currency: { code: 'EUR', symbol: '€' } }) : Promise.resolve({ invoice }));
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('€18.00')).toBeInTheDocument();
+  for (const amount of ['€3.98', '€39.98', '€10.00', '€29.98']) expect(screen.getAllByText(amount).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled();
+  expect(container).not.toHaveTextContent('₹');
 });

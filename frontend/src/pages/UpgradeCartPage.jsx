@@ -4,7 +4,6 @@ import { v4 as uuidv4 } from 'uuid';
 import MasterLayout from '../masterLayout/MasterLayout';
 import ModulePageHeader from '../components/ModulePageHeader';
 import CheckoutPaymentInstructions from '../components/CheckoutPaymentInstructions';
-import RecordPaymentModal from '../components/RecordPaymentModal';
 import useActiveCurrency from '../helper/useActiveCurrency';
 import { api } from '../services/api';
 import './CartPage.css';
@@ -23,11 +22,13 @@ export default function UpgradeCartPage() {
   const [billing, setBilling] = useState(null);
   const [payment, setPayment] = useState('Bank Transfer');
   const [error, setError] = useState('');
+  const [emailNotice, setEmailNotice] = useState(null);
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const emailPending = useRef(false);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [invoice, setInvoice] = useState(null);
-  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const actionRequest = useRef(null);
   const pending = useRef(false);
   const requestKey = useRef(null);
@@ -68,19 +69,39 @@ export default function UpgradeCartPage() {
         : await api(`/subscriptions/${id}/upgrade`, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target_plan_id: Number(target), request_key: requestKey.current }) }));
       if (controller.signal.aborted) return;
       saved.current = result;
-      const { invoice: record } = await api(`/invoices/${result.invoice_id}`, { signal: controller.signal, cache: 'no-store' });
-      if (controller.signal.aborted) return;
-      if (Number(record.balance_cents) === 0) { navigate('/subscriptions'); return; }
-      const updated = await api(`/subscriptions/${id}/upgrade`, { signal: controller.signal, cache: 'no-store' });
-      if (controller.signal.aborted) return;
-      setData(updated);
-      setInvoice(record);
-      setPaymentOpen(true);
+      setCompleted(true);
+      if (result.confirmation_email) {
+        handleConfirmation(result.confirmation_email);
+      } else {
+        await sendConfirmation(result.subscription_id, controller.signal);
+      }
     } catch (failure) { if (!controller.signal.aborted) setError(failureMessage(failure)); }
     finally { if (!controller.signal.aborted) { pending.current = false; setSaving(false); } }
   }
+  function handleConfirmation(notice) {
+    saved.current = { ...saved.current, confirmation_email: notice };
+    setEmailNotice(notice);
+    if (notice?.status === 'sent') navigate('/subscriptions');
+  }
+  async function sendConfirmation(subscriptionId, signal) {
+    if (emailPending.current) return;
+    emailPending.current = true;
+    setSendingEmail(true);
+    try {
+      const result = await api(`/subscriptions/${subscriptionId}/upgrade-confirmation`, { method: 'POST', signal });
+      if (!signal?.aborted) {
+        handleConfirmation(result.confirmation_email);
+      }
+    } catch (failure) {
+      if (!signal?.aborted) setEmailNotice({ status: 'failed', message: failure.message });
+    } finally {
+      emailPending.current = false;
+      if (!signal?.aborted) setSendingEmail(false);
+    }
+  }
   const period = data ? `${data.current.duration_value} ${data.current.duration_unit}${Number(data.current.duration_value) === 1 ? '' : 's'}` : '';
   return <MasterLayout><ModulePageHeader title="Cart" /><div className="cart-page">
+    {emailNotice && <div className={`alert ${emailNotice.status === 'sent' ? 'alert-success' : 'alert-warning'}`} role={emailNotice.status === 'sent' ? 'status' : 'alert'}>{emailNotice.message} {emailNotice.status !== 'sent' && <button type="button" disabled={sendingEmail || saving} onClick={() => sendConfirmation(saved.current.subscription_id, actionRequest.current?.signal)}>{sendingEmail ? 'Sending…' : 'Retry confirmation email'}</button>}</div>}
     {currencyError && <div className="alert alert-danger" role="alert">Unable to load the active currency. {currencyError} <button type="button" onClick={retryCurrency}>Try again</button></div>}
     {loadError ? <div className="alert alert-danger" role="alert">{loadError} <button type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button> <Link to="/subscriptions">Back to Subscriptions</Link></div>
       : !data ? <p role="status">Loading your upgrade…</p>
@@ -92,9 +113,16 @@ export default function UpgradeCartPage() {
               <div className="cart-line"><span>New plan expires</span><strong>{data.expires_at.slice(0, 10)}</strong></div>
               <h2 className="cart-billing-heading">Existing plan balance</h2>
               <p>Credit from <strong>{data.current.name}</strong> · Subscription #{data.current.id}</p>
+              {data.credit_basis_cents != null && <div className="cart-line"><span>Saved plan value</span><strong>{money(data.purchase_value_cents ?? data.credit_basis_cents)}</strong></div>}
+              {data.funding && <>
+                <div className="cart-line"><span>Recorded payments for current plan</span><strong>{money(data.funding.paid_cents)}</strong></div>
+                <div className="cart-line"><span>Valid carried-forward credit</span><strong>{money(data.funding.carried_credit_cents)}</strong></div>
+              </>}
+              {data.credit_basis_cents != null && <div className="cart-line"><span>Funded plan value</span><strong>{money(data.credit_basis_cents)}</strong></div>}
+              {data.total_days != null && <div className="cart-line"><span>Total billing days</span><strong>{data.total_days}</strong></div>}
               <div className="cart-line"><span>Unused days</span><strong>{data.unused_days}</strong></div>
               <div className="cart-line"><span>Available credit</span><strong>{money(selection.credit_cents)}</strong></div>
-              <p className="cart-payment-note">Credit covers the unused days of your paid current plan. Current add-ons are not carried over. Your current plan stays active until the upgrade invoice is fully paid.</p>
+              <p className="cart-payment-note">Credit covers the unused days of your funded current plan, based on recorded payments and valid carried-forward credit. Current add-ons are not carried over. Your current plan moves to Inactive Plans when the upgrade order is saved. The new plan can be activated when the upgrade order is approved.</p>
               <h2 className="cart-billing-heading">Billing Information</h2><p>Billing details from your current subscription.</p>
               <div className="cart-billing-fields">{billingFields.map(([key, label]) => <label key={key} htmlFor={`upgrade-billing-${key}`}>{label}<input id={`upgrade-billing-${key}`} value={billing?.[key] || ''} readOnly /></label>)}</div>
               <Link to={`/subscriptions/upgrade?id=${id}`}>Back to upgrade plans</Link>
@@ -110,14 +138,15 @@ export default function UpgradeCartPage() {
               <div className="cart-line cart-total"><strong>Amount To Pay:</strong><strong>{money(selection.amount_due_cents)}</strong></div>
               <p className="cart-legal">By continuing, you agree to the <Link to="/terms-condition">Terms of Service</Link> and acknowledge receipt of our <Link to="/privacy-policy">Privacy Notice</Link>.</p>
               {error && <p className="text-danger" role="alert">{error}</p>}
-              <button className="cart-pay" type="button" disabled={saving || !currency} onClick={complete}>{saving ? 'PREPARING PAYMENT…' : 'COMPLETE UPGRADE PAYMENT'}</button>
-              <p className="cart-payment-note">Continue to record payment against your upgrade invoice.</p>
+              <button className="cart-pay" type="button" disabled={saving || !currency || completed} onClick={complete}>{completed ? 'UPGRADE SAVED' : saving ? 'PREPARING PAYMENT…' : 'COMPLETE UPGRADE PAYMENT'}</button>
+              {completed && <p className="cart-saved" role="status">Your upgrade order has been saved. <Link to="/subscriptions">View subscriptions</Link></p>}
+              <p className="cart-payment-note">Your upgrade order will be saved and a confirmation emailed to you.</p>
             </div></section>
             <section className="cart-payment-section" aria-label="Payment instructions"><h2 className="cart-payment-section-title">Select Payment Mode</h2>
               <fieldset className="cart-payment" disabled={saving}><legend>How would you like to make the payment? <span className="text-danger">*</span></legend>{['Bank Transfer', 'Direct Pay', 'PayPal'].map((method) => <label key={method}><input type="radio" name="upgrade-payment" value={method} checked={payment === method} onChange={() => setPayment(method)} /><span>{method}</span><span className="cart-payment-indicator" aria-hidden="true">⌄</span></label>)}</fieldset>
               <CheckoutPaymentInstructions method={payment} />
             </section>
           </div>}
-    <RecordPaymentModal show={paymentOpen} onHide={() => setPaymentOpen(false)} invoiceId={invoice?.id} invoiceNumber={invoice?.invoice_number} currencySymbol={currency?.symbol} paymentMethods={[payment]} onSave={(payload) => api('/payments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })} onSaved={(result) => navigate(result.subscription?.status === 'active' ? '/subscriptions' : `/subscriptions/order-summary?id=${saved.current.subscription_id}`)} />
+
   </div></MasterLayout>;
 }

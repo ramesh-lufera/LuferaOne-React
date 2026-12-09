@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@iconify/react/dist/iconify.js';
 import { api } from '../services/api';
+import useActiveCurrency from '../helper/useActiveCurrency';
 import ModuleTable, {
   ModuleTablePagination,
   ModuleTableToolbar,
@@ -19,6 +20,7 @@ const columns = [
 ];
 const empty = { data: [], from: 0, to: 0, total: 0, last_page: 1 };
 export default function InvoiceListLayer() {
+  const { money, error: currencyError, retry: retryCurrency } = useActiveCurrency();
   const [result, setResult] = useState(empty);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -59,6 +61,7 @@ export default function InvoiceListLayer() {
   }, [query, page, limit, attempt]);
   return (
     <>
+      {currencyError && <div role="alert" className="alert alert-danger">Unable to load the active currency. <button type="button" className="btn btn-sm btn-outline-danger" onClick={retryCurrency}>Try again</button></div>}
       {error && (
         <div className="alert alert-danger" role="alert">
           {error}{' '}
@@ -119,7 +122,7 @@ export default function InvoiceListLayer() {
                   </td>
                   <td>{invoice.issued_on}</td>
                   <td>{invoice.due_on || '—'}</td>
-                  <td>{(invoice.total_cents / 100).toFixed(2)}</td>
+                  <td>{money(invoice.total_cents / 100)}</td>
                   <td className="text-center">
                     <div className="d-flex justify-content-center gap-10">
                       <Link

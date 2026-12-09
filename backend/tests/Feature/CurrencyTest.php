@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class CurrencyTest extends TestCase
@@ -67,6 +68,41 @@ class CurrencyTest extends TestCase
         $this->getJson('/api/currencies')->assertUnauthorized();
         $this->actingAs(User::factory()->create(), 'sanctum');
         $this->postJson('/api/currencies', $this->euro(true))->assertForbidden();
+    }
+
+    public function test_activating_a_currency_deactivates_every_other_currency_for_creation_and_updates(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $euroId = $this->postJson('/api/currencies', $this->euro(true))->assertCreated()->json('data.1.id');
+        $poundId = $this->postJson('/api/currencies', array_replace($this->euro(true), ['name' => 'British Pound', 'code' => 'GBP', 'symbol' => '£']))->assertCreated()->json('data.2.id');
+        $this->assertDatabaseHas('currencies', ['id' => $euroId, 'active' => false]);
+        $this->assertDatabaseHas('currencies', ['id' => $poundId, 'active' => true]);
+        $this->assertSame(1, DB::table('currencies')->where('active', true)->count());
+        $this->patchJson('/api/currencies/'.$euroId, ['active' => true])->assertOk();
+        $this->assertDatabaseHas('currencies', ['id' => $poundId, 'active' => false]);
+        $this->getJson('/api/currencies/active')->assertOk()->assertJsonPath('currency.code', 'EUR');
+        $this->patchJson('/api/currencies/'.$euroId, ['active' => false])->assertOk();
+        $this->assertDatabaseHas('currencies', ['code' => 'USD', 'active' => true]);
+        $this->assertSame(1, DB::table('currencies')->where('active', true)->count());
+    }
+
+    public function test_invalid_currency_activation_keeps_the_current_currency_active(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->postJson('/api/currencies', $this->euro(true))->assertCreated();
+        $this->postJson('/api/currencies', $this->euro(true))->assertUnprocessable();
+        $this->assertDatabaseHas('currencies', ['code' => 'EUR', 'active' => true]);
+        $this->assertSame(1, DB::table('currencies')->where('active', true)->count());
+    }
+
+    public function test_migration_normalizes_multiple_active_currencies_preserving_the_current_public_choice(): void
+    {
+        DB::table('currencies')->insert($this->euro(true));
+        $migration = require database_path('migrations/2026_12_09_055536_enforce_single_active_currency.php');
+        $migration->up();
+        $this->assertDatabaseHas('currencies', ['code' => 'USD', 'active' => true]);
+        $this->assertDatabaseHas('currencies', ['code' => 'EUR', 'active' => false]);
+        $this->assertSame(1, DB::table('currencies')->where('active', true)->count());
     }
 
     private function euro(bool $active): array

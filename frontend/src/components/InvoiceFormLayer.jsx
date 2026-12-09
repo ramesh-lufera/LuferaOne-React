@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { v4 as uuid } from 'uuid';
 import { api } from '../services/api';
+import useActiveCurrency from '../helper/useActiveCurrency';
 import ModuleTable from './ModuleTable';
 
 const columns = [
@@ -36,6 +37,7 @@ const fields = [
 ];
 
 export default function InvoiceFormLayer({ invoiceId = null }) {
+  const { money, error: currencyError, retry: retryCurrency } = useActiveCurrency();
   const [values, setValues] = useState({
     customer_name: '',
     customer_email: '',
@@ -186,6 +188,7 @@ export default function InvoiceFormLayer({ invoiceId = null }) {
   return (
     <div className="card">
       <div className="card-body p-24">
+        {currencyError && <div role="alert" className="alert alert-danger">Unable to load the active currency. <button type="button" className="btn btn-sm btn-outline-danger" onClick={retryCurrency}>Try again</button></div>}
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-24">
           <div>
             <span className="text-secondary-light">Invoice Number</span>
@@ -319,7 +322,7 @@ export default function InvoiceFormLayer({ invoiceId = null }) {
                       }
                     />
                   </td>
-                  <td>{(lineTotal(item) / 100).toFixed(2)}</td>
+                  <td>{money(lineTotal(item) / 100)}</td>
                   <td className="text-center">
                     <button
                       type="button"
@@ -348,7 +351,7 @@ export default function InvoiceFormLayer({ invoiceId = null }) {
                 Add Item
               </button>
               <div className="fw-semibold">
-                Total {(total / 100).toFixed(2)}
+                Total {money(total / 100)}
               </div>
             </div>
             <div className="d-flex justify-content-end mt-24">

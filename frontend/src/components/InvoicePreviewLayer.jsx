@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Icon } from '@iconify/react/dist/iconify.js';
 import { api } from '../services/api';
+import useActiveCurrency from '../helper/useActiveCurrency';
 import RecordPaymentModal from './RecordPaymentModal';
 import amountInWords from '../helper/amountInWords';
 import downloadInvoicePdf, { createInvoicePdf } from '../helper/downloadInvoicePdf';
 import './InvoicePreviewLayer.css';
 
-const money = (cents) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(cents || 0) / 100);
 const formatDate = (value) => /^\d{4}-\d{2}-\d{2}/.test(value || '') ? value.slice(0, 10).split('-').reverse().join('/') : '—';
 
 export default function InvoicePreviewLayer() {
+  const { currency, money: formatMoney, error: currencyError, retry: retryCurrency } = useActiveCurrency();
+  const money = (cents) => formatMoney(Number(cents || 0) / 100);
   const [params] = useSearchParams();
   const id = params.get('id');
   const [invoice, setInvoice] = useState(null);
@@ -26,6 +28,7 @@ export default function InvoicePreviewLayer() {
   useEffect(() => {
     setInvoice(null);
     setPaymentOpen(false);
+    setNotice('');
     if (!/^[1-9][0-9]*$/.test(id || '')) { setError('Select an invoice from the Invoice List.'); return; }
     const controller = new AbortController();
     setError('');
@@ -46,7 +49,7 @@ export default function InvoicePreviewLayer() {
     window.print();
   }
   async function sendInvoice() {
-    if (sending || !paperRef.current || !invoice.customer_email) return;
+    if (!currency || sending || !paperRef.current || !invoice.customer_email) return;
     setSending(true);
     setSendError('');
     setNotice('');
@@ -63,7 +66,7 @@ export default function InvoicePreviewLayer() {
     }
   }
   async function downloadPdf() {
-    if (downloading || !paperRef.current) return;
+    if (!currency || downloading || !paperRef.current) return;
     setDownloading(true);
     setDownloadError('');
     try {
@@ -84,11 +87,12 @@ export default function InvoicePreviewLayer() {
   return <div className="card invoice-preview-page">
     <div className="invoice-preview-toolbar">
       {invoice.can_edit && <Link className="btn btn-primary invoice-tool invoice-tool-edit" to={`/invoice-edit?id=${invoice.id}`}><Icon icon="lucide:edit" aria-hidden="true" />Edit Invoice</Link>}
-      <button type="button" className="btn btn-primary invoice-tool invoice-tool-payment" disabled={!invoice.can_record_payment} onClick={() => setPaymentOpen(true)}><Icon icon="lucide:clipboard" aria-hidden="true" />Record Payment</button>
-      <button type="button" className="btn btn-primary invoice-tool invoice-tool-send" disabled={sending || !invoice.customer_email} title={!invoice.customer_email ? 'Add a customer email address before sending.' : undefined} onClick={sendInvoice}><Icon icon="lucide:send" aria-hidden="true" />{sending ? 'Sending...' : 'Send Invoice'}</button>
-      <button type="button" className="btn btn-primary invoice-tool invoice-tool-print" onClick={() => printInvoice()}><Icon icon="lucide:printer" aria-hidden="true" />Print</button>
-      <button type="button" className="btn btn-primary invoice-tool invoice-tool-pdf" disabled={downloading} onClick={downloadPdf}><Icon icon="lucide:file-down" aria-hidden="true" />{downloading ? 'Downloading...' : 'Download PDF'}</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-payment" disabled={!invoice.can_record_payment} onClick={() => { setNotice(''); setPaymentOpen(true); }}><Icon icon="lucide:clipboard" aria-hidden="true" />Record Payment</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-send" disabled={!currency || sending || !invoice.customer_email} title={!invoice.customer_email ? 'Add a customer email address before sending.' : undefined} onClick={sendInvoice}><Icon icon="lucide:send" aria-hidden="true" />{sending ? 'Sending...' : 'Send Invoice'}</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-print" disabled={!currency} onClick={() => printInvoice()}><Icon icon="lucide:printer" aria-hidden="true" />Print</button>
+      <button type="button" className="btn btn-primary invoice-tool invoice-tool-pdf" disabled={!currency || downloading} onClick={downloadPdf}><Icon icon="lucide:file-down" aria-hidden="true" />{downloading ? 'Downloading...' : 'Download PDF'}</button>
     </div>
+    {currencyError && <div role="alert" className="alert alert-danger m-24 invoice-preview-notice">Unable to load the active currency. <button type="button" className="btn btn-sm btn-outline-danger" onClick={retryCurrency}>Try again</button></div>}
     {notice && <div role="status" className="alert alert-success m-24 invoice-preview-notice">{notice}</div>}
     {sendError && <div role="alert" className="alert alert-danger m-24 invoice-preview-notice">{sendError}</div>}
     {downloadError && <div role="alert" className="alert alert-danger m-24 invoice-preview-notice">{downloadError}</div>}
@@ -108,6 +112,6 @@ export default function InvoicePreviewLayer() {
       {notes && <p className="invoice-paper-notes">{notes}</p>}
       <footer className="invoice-paper-footer">Crafted with ease using {invoice.invoice_settings_logo_url ? <img src={invoice.invoice_settings_logo_url} alt="Invoice settings logo" /> : <strong>{company.site_title || company.full_name || 'Lufera'}</strong>}</footer>
     </article></div>
-    <RecordPaymentModal show={paymentOpen} onHide={() => setPaymentOpen(false)} invoiceId={invoice.id} invoiceNumber={invoice.invoice_number} onSave={(payload) => api('/payments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })} onSaved={paymentSaved} />
+    <RecordPaymentModal balanceCents={balance} show={paymentOpen} onHide={() => setPaymentOpen(false)} invoiceId={invoice.id} invoiceNumber={invoice.invoice_number} onSave={(payload) => api('/payments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })} onSaved={paymentSaved} />
   </div>;
 }
