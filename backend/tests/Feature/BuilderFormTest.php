@@ -15,6 +15,47 @@ class BuilderFormTest extends TestCase
 {
     use DatabaseMigrations;
 
+    public function test_wizard_save_metadata_is_listed_and_survives_later_edits(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $draft = ['title' => 'Customer intake', 'description' => '', 'active' => true, 'fields' => []];
+        $ordinary = $this->postJson('/api/builder-forms', $draft)
+            ->assertCreated()->assertJsonMissingPath('form.draft.savedFromWizard')->json('form.id');
+        $wizardDraft = [...$draft, 'fields' => [
+            ['id' => 'name', 'type' => 'text', 'label' => 'Name', 'required' => true, 'options' => '', 'wizardReview' => 'approved'],
+            ['id' => 'note', 'type' => 'text', 'label' => 'Note', 'required' => false, 'options' => ''],
+        ]];
+        $wizard = $this->postJson('/api/builder-forms', [...$wizardDraft, 'savedFromWizard' => true])
+            ->assertCreated()->assertJsonPath('form.draft.savedFromWizard', true)->json('form.id');
+
+        $this->putJson("/api/builder-forms/{$wizard}", [...$wizardDraft, 'title' => 'Updated intake'])
+            ->assertOk()->assertJsonPath('form.draft.savedFromWizard', true);
+
+        $this->getJson('/api/builder-forms')->assertOk()
+            ->assertJsonPath('forms.0.id', $wizard)
+            ->assertJsonPath('forms.0.draft.title', 'Updated intake')
+            ->assertJsonPath('forms.0.draft.savedFromWizard', true)
+            ->assertJsonPath('forms.0.draft.fields.0.wizardReview', 'approved')
+            ->assertJsonPath('forms.1.id', $ordinary)
+            ->assertJsonMissingPath('forms.1.draft.savedFromWizard');
+
+        $review = ['fieldId' => 'name', 'decision' => 'rejected'];
+        $this->patchJson("/api/builder-forms/{$ordinary}/field-review", $review)->assertNotFound();
+        $this->patchJson("/api/builder-forms/{$wizard}/field-review", $review)
+            ->assertOk()->assertJsonPath('form.draft.fields.0.wizardReview', 'rejected');
+        $this->getJson("/api/builder-forms/{$wizard}")
+            ->assertOk()->assertJsonPath('form.draft.fields.0.wizardReview', 'rejected');
+
+        $this->patchJson("/api/builder-forms/{$wizard}/field-review", ['bulk' => true, 'decision' => 'approved'])
+            ->assertOk()
+            ->assertJsonPath('form.draft.fields.0.wizardReview', 'approved')
+            ->assertJsonPath('form.draft.fields.1.wizardReview', 'approved');
+        $this->patchJson("/api/builder-forms/{$wizard}/field-review", ['bulk' => true, 'fieldIds' => ['note'], 'decision' => 'rejected'])
+            ->assertOk()
+            ->assertJsonPath('form.draft.fields.0.wizardReview', 'approved')
+            ->assertJsonPath('form.draft.fields.1.wizardReview', 'rejected');
+    }
+
     public function test_submission_copies_are_sent_only_when_requested_and_enabled(): void
     {
         config(['mail.mailers.smtp.username' => 'sender@example.test', 'mail.mailers.smtp.password' => 'test password']);

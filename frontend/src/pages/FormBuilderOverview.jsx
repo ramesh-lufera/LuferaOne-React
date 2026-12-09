@@ -10,7 +10,7 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit', month: 'short', year: 'numeric',
 });
 
-export default function FormBuilderOverview({ forms, loading, unavailable }) {
+export default function FormBuilderOverview({ forms, loading, unavailable, wizard = false }) {
   const [notice, setNotice] = useState(null);
   const overviewHref = useHref('/form-builder');
 
@@ -26,12 +26,12 @@ export default function FormBuilderOverview({ forms, loading, unavailable }) {
   }
 
   return (
-    <section className="forms-overview" aria-label="Forms overview">
-      <ModulePageHeader title="Forms" backTo="/" actions={
+    <section className="forms-overview" aria-label={wizard ? 'Saved wizard forms' : 'Forms overview'}>
+      {wizard ? <h2 className="h5 mb-3">Saved wizard forms</h2> : <ModulePageHeader title="Forms" backTo="/" actions={
         <Link className="forms-overview-create" to="/form-builder?edit=new">
           <Icon icon="solar:add-square-linear" aria-hidden="true" /> Create Form
         </Link>
-      } />
+      } />}
       {notice && (
         <div className="forms-overview-notice" role="status">
           {notice.text}
@@ -41,7 +41,7 @@ export default function FormBuilderOverview({ forms, loading, unavailable }) {
       {unavailable && <p className="forms-overview-empty" role="alert">Database forms could not be loaded.</p>}
       {loading && <p className="forms-overview-empty" role="status">Loading forms…</p>}
       {!loading && !unavailable && forms.length === 0 && (
-        <p className="forms-overview-empty">No forms yet. Select Create Form to get started.</p>
+        <p className="forms-overview-empty">{wizard ? 'No forms have been saved from the Wizard tab yet.' : 'No forms yet. Select Create Form to get started.'}</p>
       )}
       {forms.length > 0 && (
         <div className="forms-overview-grid">

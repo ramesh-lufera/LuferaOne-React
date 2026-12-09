@@ -54,6 +54,11 @@
         "path": "/products",
         "label": "Product",
         "pending": false
+      },
+      {
+        "path": "/wizard",
+        "label": "Wizard",
+        "pending": false
       }
     ]
   },

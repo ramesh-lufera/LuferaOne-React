@@ -100,7 +100,10 @@ class CategoryController extends Controller
             ->where('user_id', $userId)
             ->whereIn('item_key', $itemKeys)
             ->whereNotNull('checkout_request_id')
-            ->whereNotIn('status', ['pending', 'cancelled'])
+            ->whereNotExists(function (Builder $query): void {
+                $query->selectRaw('1')->from('subscription_upgrades')
+                    ->whereColumn('subscription_upgrades.to_subscription_id', 'subscriptions.id');
+            })
             ->orderByDesc('id')
             ->get(['id', 'name', 'expires_at'])
             ->map(fn (object $purchase): array => [

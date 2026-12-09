@@ -52,6 +52,16 @@ export function submitForm(id, body) {
   return api(`/builder-forms/${id}/submissions`, { method: 'POST', body });
 }
 
+export async function reviewFormField(id, fields, decision) {
+  const { form } = await api(`/builder-forms/${id}/field-review`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Array.isArray(fields) ? { bulk: true, fieldIds: fields, decision } : { fieldId: fields, decision }),
+  });
+  notifyFormViewChanged(id);
+  return form;
+}
+
 export function emailForm(draft, details) {
   return api('/builder-forms/share-email', {
     method: 'POST',
@@ -85,7 +95,7 @@ export const formSnapshotParam = 'view-form';
 export function formSnapshotHash(draft) {
   return `#${new URLSearchParams({
     [formSnapshotParam]: JSON.stringify(draft, (key, value) =>
-      ['emailAdmin', 'adminEmailRecipients', 'adminEmailMessage'].includes(key) ? undefined : value),
+      ['emailAdmin', 'adminEmailRecipients', 'adminEmailMessage', 'savedFromWizard'].includes(key) ? undefined : value),
   })}`;
 }
 

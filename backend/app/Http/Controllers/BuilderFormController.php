@@ -47,7 +47,7 @@ class BuilderFormController extends Controller
         ]);
         $draft = $this->validatedDraft($request);
         abort_unless($draft['active'], 409, 'Turn on Active before sharing this form.');
-        unset($draft['emailAdmin'], $draft['adminEmailRecipients'], $draft['adminEmailMessage']);
+        unset($draft['emailAdmin'], $draft['adminEmailRecipients'], $draft['adminEmailMessage'], $draft['savedFromWizard']);
 
         $url = $mail->frontendOrigin($request->header('Origin')).'/form-builder#'.http_build_query([
             'view-form' => json_encode($draft, JSON_THROW_ON_ERROR),
@@ -105,11 +105,15 @@ class BuilderFormController extends Controller
             $query = $this->ownedForms($request)->where('id', $form);
             $record = $query->lockForUpdate()->firstOrFail();
             $draft = $this->validatedDraft($request);
+            $previousDraft = $this->serialize($record)['draft'];
+            if ($previousDraft['savedFromWizard'] ?? false) {
+                $draft['savedFromWizard'] = true;
+            }
             $sheet = $record->sheet_id === null ? null : Sheet::whereKey($record->sheet_id)->lockForUpdate()->first();
             if ($sheet === null) {
                 $sheet = $this->createSheet($request->user()->id, $draft);
             } else {
-                $this->refreshBlankSheet($sheet, $this->serialize($record)['draft'], $draft);
+                $this->refreshBlankSheet($sheet, $previousDraft, $draft);
             }
             $query->update([
                 'sheet_id' => $sheet->id,
@@ -135,6 +139,43 @@ class BuilderFormController extends Controller
         }, 3);
 
         return response()->json(['message' => 'Form settings saved']);
+    }
+
+    public function reviewField(Request $request, int $form): JsonResponse
+    {
+        $data = $request->validate([
+            'fieldId' => ['required_without:bulk', 'missing_with:bulk', 'string', 'max:100'],
+            'bulk' => ['required_with:fieldIds', 'boolean', Rule::in([1])],
+            'fieldIds' => ['sometimes', 'array', 'list', 'min:1', 'max:250'],
+            'fieldIds.*' => ['required', 'string', 'max:100', 'distinct:strict'],
+            'decision' => ['required', Rule::in(['approved', 'rejected'])],
+        ]);
+
+        $record = DB::transaction(function () use ($request, $form, $data): stdClass {
+            $query = $this->ownedForms($request)->where('id', $form);
+            $record = $query->lockForUpdate()->firstOrFail();
+            $draft = $this->serialize($record)['draft'];
+            abort_unless($draft['savedFromWizard'] ?? false, 404);
+            $indexes = array_keys($draft['fields']);
+            if (! isset($data['bulk'])) {
+                $index = array_search($data['fieldId'], array_column($draft['fields'], 'id'), true);
+                abort_if($index === false, 404);
+                $indexes = [$index];
+            } elseif (isset($data['fieldIds'])) {
+                $indexes = array_keys(array_filter($draft['fields'], fn (array $field): bool => in_array($field['id'], $data['fieldIds'], true)));
+                abort_unless(count($indexes) === count($data['fieldIds']), 404);
+            }
+
+            foreach ($indexes as $index) {
+                $draft['fields'][$index]['wizardReview'] = $data['decision'];
+            }
+            $record->draft = json_encode($draft, JSON_THROW_ON_ERROR);
+            $query->update(['draft' => $record->draft, 'updated_at' => now()]);
+
+            return $record;
+        }, 3);
+
+        return response()->json(['form' => $this->serialize($record)]);
     }
 
     public function submit(Request $request, int $form, BuilderFormSubmission $submission, SignupEmail $mail): JsonResponse
@@ -305,6 +346,7 @@ class BuilderFormController extends Controller
         $draft = $request->validate([
             'title' => ['present', 'nullable', 'string', 'max:255'],
             'description' => ['present', 'nullable', 'string', 'max:5000'],
+            'savedFromWizard' => ['sometimes', 'boolean'],
             'submissionAction' => ['sometimes', Rule::in(['confirmation', 'reload', 'link'])],
             'submissionRedirectUrl' => ['sometimes', 'nullable', 'url:http,https', 'max:2048'],
             'submissionRowPosition' => ['sometimes', Rule::in(['bottom', 'top'])],
@@ -317,7 +359,7 @@ class BuilderFormController extends Controller
             'confirmationMessage' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'active' => ['required', 'boolean'],
             'fields' => ['present', 'array', 'list', 'max:250'],
-            'fields.*' => ['required', 'array:id,type,label,required,options,placeholder,checkboxOptions,validation,min,max,maxFileSize,dateOnly'],
+            'fields.*' => ['required', 'array:id,type,label,required,options,placeholder,checkboxOptions,validation,min,max,maxFileSize,dateOnly,wizardReview'],
             'fields.*.id' => ['required', 'string', 'max:100', 'distinct'],
             'fields.*.type' => ['required', Rule::in(array_keys(self::FIELD_LABELS))],
             'fields.*.label' => ['present', 'nullable', 'string', 'max:255'],
@@ -330,11 +372,15 @@ class BuilderFormController extends Controller
             'fields.*.max' => ['nullable', 'numeric'],
             'fields.*.maxFileSize' => ['nullable', 'numeric', 'min:0'],
             'fields.*.dateOnly' => ['sometimes', 'boolean'],
+            'fields.*.wizardReview' => ['sometimes', Rule::in(['approved', 'rejected'])],
         ]);
 
         $draft['title'] ??= '';
         $draft['description'] ??= '';
         $draft['active'] = (bool) $draft['active'];
+        if (array_key_exists('savedFromWizard', $draft)) {
+            $draft['savedFromWizard'] = (bool) $draft['savedFromWizard'];
+        }
         if (array_key_exists('emailSubmitter', $draft)) {
             $draft['emailSubmitter'] = (bool) $draft['emailSubmitter'];
         }

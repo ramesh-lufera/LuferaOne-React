@@ -1,6 +1,7 @@
 [
   {"path": "/subscriptions/upgrade", "page": "SubscriptionUpgradePage", "title": "Upgrade your plan", "access": "protected"},
   {"path": "/form-builder", "page": "FormBuilderPage", "title": "Form Builder", "access": "protected"},
+  {"path": "/wizard", "page": "WizardPage", "title": "Wizard", "access": "protected"},
   {"path": "/buy-for-customer", "page": "BuyForCustomerPage", "title": "Buy For Customer", "access": "protected"},
   {"path": "/payment-history", "page": "PaymentHistoryPage", "title": "Payment History", "access": "protected"},
   {"path": "/payment-details", "page": "PaymentDetailsPage", "title": "Payment Details", "access": "protected"},

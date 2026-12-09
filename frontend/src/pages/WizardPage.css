@@ -1,0 +1,84 @@
+.wizard-library {
+  max-inline-size: 90rem;
+  margin-inline: auto;
+}
+
+.wizard-library .forms-overview {
+  padding: clamp(0.875rem, 3vw, 2rem);
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+  background: var(--white);
+}
+
+.wizard-library .forms-overview > h2 {
+  padding-block-end: 0.875rem;
+  border-block-end: 1px solid var(--border-color);
+}
+
+.wizard-library .forms-overview-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: clamp(0.75rem, 2cqi, 1.25rem);
+}
+
+.wizard-library .forms-overview-card {
+  min-block-size: 12rem;
+  padding: clamp(0.875rem, 2cqi, 1.25rem);
+  border-radius: 0.75rem;
+  box-shadow: none;
+}
+
+.wizard-library .forms-overview-card h2 {
+  --h2: 1.125rem;
+  margin-block-end: 0.5rem;
+}
+
+.wizard-library .forms-overview-card p {
+  white-space: pre-line;
+}
+
+.wizard-library .forms-overview-copy {
+  min-block-size: 2.75rem;
+  margin-block-end: 0.75rem;
+}
+
+.wizard-library .forms-overview-card-footer {
+  gap: 0.375rem 0.75rem;
+  padding: 0.5rem 0 0;
+  border-block-start: 1px solid var(--border-color);
+  border-radius: 0;
+  background: transparent;
+}
+
+.wizard-library .forms-overview-card-footer a {
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding-inline: 0.625rem;
+}
+
+.wizard-library .forms-overview-card-footer a:last-child {
+  border-radius: 0.5rem;
+  background: var(--forms-accent);
+  color: var(--forms-action-text);
+}
+
+.wizard-library :is(.forms-overview-card-footer a:last-child:hover, .forms-overview-card-footer a:last-child:focus-visible) {
+  background: var(--forms-focus);
+}
+
+.wizard-library .forms-overview-empty:last-child {
+  margin-block-end: 0;
+}
+
+@container (max-width: 34.75rem) {
+  .wizard-library .forms-overview-card {
+    min-block-size: 0;
+  }
+
+  .wizard-library .forms-overview-card-footer > span {
+    flex-basis: 100%;
+  }
+
+  .wizard-library .forms-overview-card-footer a {
+    flex: 1;
+  }
+}
