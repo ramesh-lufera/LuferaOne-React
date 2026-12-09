@@ -18,11 +18,11 @@ test('links to the cart and displays the saved number of valid unique plans', ()
 
 test('updates when items are added, removed or checked out in the same tab', () => {
   show();
-  expect(screen.getByRole('link', { name: 'Cart, 0 items' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Cart,/ })).not.toBeInTheDocument();
   act(() => saveCart([item]));
   expect(screen.getByRole('link', { name: 'Cart, 1 item' })).toBeInTheDocument();
   act(() => saveCart([]));
-  expect(screen.getByRole('link', { name: 'Cart, 0 items' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Cart,/ })).not.toBeInTheDocument();
 });
 
 test('updates for cart changes and storage clearing in another tab', () => {
@@ -32,11 +32,11 @@ test('updates for cart changes and storage clearing in another tab', () => {
   expect(screen.getByRole('link', { name: 'Cart, 1 item' })).toBeInTheDocument();
   localStorage.clear();
   fireEvent(window, new StorageEvent('storage', { key: null }));
-  expect(screen.getByRole('link', { name: 'Cart, 0 items' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Cart,/ })).not.toBeInTheDocument();
 });
 
-test('invalid saved cart data shows an empty cart', () => {
+test('invalid saved cart data hides the cart icon', () => {
   localStorage.setItem(CART_KEY, 'invalid json');
   show();
-  expect(screen.getByRole('link', { name: 'Cart, 0 items' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /Cart,/ })).not.toBeInTheDocument();
 });

@@ -73,12 +73,15 @@ class InvoiceController extends Controller
     public function send(Request $request, int $invoice, SignupEmail $email): JsonResponse
     {
         $data = $this->accessibleInvoice($request, $invoice);
-        Validator::make(['customer_email' => $data['customer_email']], [
-            'customer_email' => ['required', 'email'],
-        ], ['customer_email.required' => 'Add a customer email address before sending.'])->validate();
+        $recipient = Validator::make(['customer_email' => $request->input('customer_email', $data['customer_email'])], [
+            'customer_email' => ['required', 'email', 'max:254'],
+        ], ['customer_email.required' => 'Enter an email address to send the invoice.'])->validate()['customer_email'];
         $request->validate(['pdf' => ['required', 'file', 'mimes:pdf', 'max:20480']]);
         $pdf = $request->file('pdf')->getContent();
         abort_unless(str_starts_with($pdf, '%PDF-'), 422, 'The attachment must be a PDF.');
+
+        $currency = DB::table('currencies')->where('active', true)->orderBy('id')->first(['code', 'symbol']);
+        abort_unless($currency, 503, 'No active currency is available.');
 
         if (config('mail.default') === 'log'
             && (blank(config('mail.mailers.smtp.username')) || blank(preg_replace('/\s+/', '', (string) config('mail.mailers.smtp.password'))))) {
@@ -91,11 +94,12 @@ class InvoiceController extends Controller
         try {
             $email->signupMailer()->send('emails.invoice', [
                 'invoice' => $data,
+                'currencySymbol' => $currency->symbol,
                 ...$this->emailBranding(),
                 'invoiceUrl' => $email->frontendOrigin($request->header('Origin')).'/invoice-preview?id='.$invoice,
-            ], function (Message $message) use ($data, $pdf): void {
+            ], function (Message $message) use ($data, $pdf, $recipient): void {
                 $filename = preg_replace('/[^a-zA-Z0-9_-]/', '-', $data['invoice_number']).'.pdf';
-                $message->to($data['customer_email'], $data['customer_name'])
+                $message->to($recipient)
                     ->subject('Invoice '.$data['invoice_number'])
                     ->attachData($pdf, $filename, ['mime' => 'application/pdf']);
             });
@@ -105,7 +109,7 @@ class InvoiceController extends Controller
             return response()->json(['code' => 'INVOICE_EMAIL_SEND_FAILED', 'message' => 'Unable to send the invoice email. Check the email credentials on the Credentials page and try again.'], 503);
         }
 
-        return response()->json(['message' => 'Invoice emailed successfully to '.$data['customer_email'].'.']);
+        return response()->json(['message' => 'Invoice emailed successfully to '.$recipient.'.']);
     }
 
     /** @return array<string, mixed> */
@@ -161,6 +165,9 @@ class InvoiceController extends Controller
         $data['logo_url'] = $invoice->logo_path ? URL::temporarySignedRoute('invoices.logo', now()->addMinutes(15), ['invoice' => $invoice->id]) : null;
 
         $subscription = DB::table('subscriptions')->where('invoice_id', $invoice->id)->first();
+        $data['recipient_email'] = $subscription && (int) $subscription->user_id === (int) request()->user()->id
+            ? request()->user()->email
+            : $invoice->customer_email;
         $received = (int) DB::table('payments')->where('invoice_id', $invoice->id)->sum('amount_cents');
         $data['paid_cents'] = $received;
         $data['balance_cents'] = max(0, (int) $invoice->total_cents - $received);

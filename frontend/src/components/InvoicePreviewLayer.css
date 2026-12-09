@@ -72,3 +72,12 @@
 }
 
 .invoice-paper-footer img { max-width: 150px; max-height: 40px; object-fit: contain; }
+
+.send-invoice-modal .modal-dialog { max-width: 800px; }
+.send-invoice-modal .modal-content { border-radius: 12px; }
+.send-invoice-modal .modal-header { padding: 24px; }
+.send-invoice-modal .modal-title { font-size: 30px; font-weight: 600; }
+.send-invoice-modal .modal-body { padding: 28px 24px 48px; }
+.send-invoice-modal .form-label { font-weight: 600; margin-bottom: 16px; }
+.send-invoice-modal .form-control { min-height: 52px; }
+.send-invoice-modal .modal-footer { justify-content: center; gap: 20px; padding: 24px; }

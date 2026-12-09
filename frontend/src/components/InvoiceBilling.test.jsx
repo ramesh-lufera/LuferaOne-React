@@ -208,25 +208,32 @@ test('sends the preview PDF and prevents repeat clicks while sending', async () 
   createInvoicePdf.mockResolvedValueOnce(pdf);
   mockApi((path, options) => options?.method
     ? new Promise((resolve) => { finishSend = resolve; })
-    : Promise.resolve({ invoice: { ...invoice, customer_email: 'customer@example.test' } }));
+    : Promise.resolve({ invoice: { ...invoice, customer_email: 'customer@example.test', recipient_email: 'updated@example.test' } }));
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Send Invoice' }));
-  expect(screen.getByRole('button', { name: 'Sending...' })).toBeDisabled();
+  const dialog = await screen.findByRole('dialog', { name: 'Send Invoice' });
+  expect(within(dialog).getByLabelText(/Enter the Email ID/)).toHaveValue('');
+  fireEvent.change(within(dialog).getByLabelText(/Enter the Email ID/), { target: { value: 'other@example.test' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+  expect(within(dialog).getByRole('button', { name: 'Sending...' })).toBeDisabled();
   await waitFor(() => expect(api).toHaveBeenCalledWith('/invoices/4/send', expect.objectContaining({ method: 'POST' })));
   expect(createInvoicePdf).toHaveBeenCalledWith(screen.getByRole('article'), invoice.invoice_number);
   const body = api.mock.calls.find(([path]) => path.endsWith('/send'))[1].body;
   expect(body.get('pdf').size).toBe(pdf.size);
   expect(body.get('pdf').type).toBe('application/pdf');
-  expect(body.get('customer_email')).toBeNull();
+  expect(body.get('customer_email')).toBe('other@example.test');
   finishSend({ message: 'Invoice emailed successfully.' });
   expect(await screen.findByRole('status')).toHaveTextContent('Invoice emailed successfully.');
   expect(screen.getByRole('button', { name: 'Send Invoice' })).toBeEnabled();
 });
 
-test('disables sending without a customer email', async () => {
+test('opens an empty recipient field without a saved customer email', async () => {
   mockApi({ invoice });
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
-  expect(await screen.findByRole('button', { name: 'Send Invoice' })).toBeDisabled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Send Invoice' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Send Invoice' });
+  expect(within(dialog).getByLabelText(/Enter the Email ID/)).toHaveValue('');
+  expect(api.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
 });
 
 test.each(['pdf', 'mail'])('shows a recoverable send error after %s failure', async (stage) => {
@@ -239,8 +246,11 @@ test.each(['pdf', 'mail'])('shows a recoverable send error after %s failure', as
   });
   render(<MemoryRouter initialEntries={['/invoice-preview?id=4']}><InvoicePreviewLayer /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Send Invoice' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Send Invoice' });
+  fireEvent.change(within(dialog).getByLabelText(/Enter the Email ID/), { target: { value: 'recipient@example.test' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(stage === 'pdf' ? 'PDF failed.' : 'Mail failed.');
-  expect(screen.getByRole('button', { name: 'Send Invoice' })).toBeEnabled();
+  expect(within(dialog).getByRole('button', { name: 'Send' })).toBeEnabled();
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
   if (stage === 'pdf') expect(api.mock.calls.filter(([, options]) => options?.method)).toHaveLength(0);
 });

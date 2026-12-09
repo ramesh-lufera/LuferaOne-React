@@ -1,6 +1,6 @@
 import modules from '../data/modules.json';
 
-const categoryPath = /^\/categories\/[a-z0-9._-]+$/;
+const categoryPath = /^\/categories\/[a-z0-9._-]+(?:\/subscriptions\/[1-9][0-9]*)?$/;
 export const selectedCategoryModules = (user) => (user?.modules || []).filter((key) => /^category:[1-9][0-9]*$/.test(key));
 
 const publicPaths = [

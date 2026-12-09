@@ -50,7 +50,7 @@ export default function CategoryManage({ name, backTo, purchases = [], companyNa
               <div className="category-manage-purchase-actions">
                 {companyName && <p>{companyName}</p>}
                 <Link className="btn category-manage-purchase-link"
-                  to={`/subscriptions/order-summary?id=${purchase.id}`} aria-label={`Manage ${purchase.name}`}>Manage</Link>
+                  to={`${backTo}/subscriptions/${purchase.id}`} aria-label={`Manage ${purchase.name}`}>Manage</Link>
               </div>
             </li>
           ))}

@@ -63,7 +63,7 @@ const validSettings = (value) => value && ['color', 'focus', 'text'].every((key)
 export default function SavedModuleTheme() {
   const { pathname } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, '');
-  const enabled = themedPaths.has(path);
+  const enabled = themedPaths.has(path) || /^\/categories\/[a-z0-9._-]+\/subscriptions\/[1-9][0-9]*$/.test(path);
   const themedPath = enabled ? path : null;
   const [settings, setSettings] = useState(null);
 
