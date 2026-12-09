@@ -48,6 +48,7 @@
 .subscription-panel-facts dd { margin: 0; text-align: right; }
 .subscription-panel-status { font-weight: 600; }
 .subscription-panel-status.is-active { color: #29a35b; }
+.subscription-panel-status.is-approved { color: var(--module-theme-main, #198b8b); }
 .subscription-panel-status.is-pending { color: #ff9800; }
 .subscription-panel-status.is-inactive { color: #687585; }
 .subscription-active-summary h4 { font-size: 16px !important; font-weight: 600; margin: 0 0 10px; }

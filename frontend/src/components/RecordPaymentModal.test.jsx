@@ -47,3 +47,13 @@ test('retains entered values when saving fails and permits a retry', async () =>
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   expect(onHide).not.toHaveBeenCalled();
 });
+
+test('zero balance displays the completion alert inside the popup and blocks submission', () => {
+  const onSave = jest.fn();
+  render(<RecordPaymentModal show invoiceId={4} invoiceNumber="INV-004" balanceCents={0} onHide={jest.fn()} onSave={onSave} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Full payment completed for this invoice. No balance is due.');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(screen.getByLabelText(/Enter Amount/)).toBeDisabled();
+  fireEvent.submit(screen.getByRole('button', { name: 'Save' }).closest('form'));
+  expect(onSave).not.toHaveBeenCalled();
+});

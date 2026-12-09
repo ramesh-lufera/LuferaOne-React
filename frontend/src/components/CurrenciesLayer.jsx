@@ -24,6 +24,7 @@ export default function CurrenciesLayer() {
   const [limit, setLimit] = useState(10);
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState(null);
+  const [activation, setActivation] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -63,9 +64,17 @@ export default function CurrenciesLayer() {
   function closeDialog() {
     setError('');
     setDialog(null);
+    setActivation(null);
   }
 
-  async function persist(method, id, fields, message) {
+  async function persist(method, id, fields, message, confirmed = false) {
+    if (saving) return;
+    if (!confirmed && fields?.active && currencies.some((currency) => currency.active && currency.id !== id)) {
+      const code = fields.code || currencies.find((currency) => currency.id === id)?.code;
+      setError('');
+      setActivation({ method, id, fields, message, code });
+      return;
+    }
     setSaving(true);
     setError('');
     setNotice('');
@@ -82,6 +91,7 @@ export default function CurrenciesLayer() {
       if (method === 'POST') setSearch('');
       setNotice(message);
       setDialog(null);
+      setActivation(null);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -154,7 +164,7 @@ export default function CurrenciesLayer() {
           }
         />
         <div className="card-body currency-directory-body">
-          {error && !dialog && <p className="alert alert-danger" role="alert">{error}</p>}
+          {error && !dialog && !activation && <p className="alert alert-danger" role="alert">{error}</p>}
           <div className="currency-table-region" role="region" aria-label="Currencies table" tabIndex={0}>
             <ModuleTable columns={columns}>
               {filtered.length === 0 && (
@@ -220,12 +230,34 @@ export default function CurrenciesLayer() {
         </div>
       </section>
 
-      <Modal show={Boolean(dialog)} onHide={() => !saving && closeDialog()} centered scrollable aria-labelledby="currency-dialog-title">
+      <Modal show={Boolean(dialog || activation)} onHide={() => {
+        if (saving) return;
+        if (activation) { setActivation(null); setError(''); }
+        else closeDialog();
+      }} centered scrollable aria-labelledby={activation ? 'currency-activation-title' : 'currency-dialog-title'}>
+        {activation && <>
+          <Modal.Header closeButton={!saving}>
+            <Modal.Title as="h2" id="currency-activation-title" className="fs-5">Activate currency</Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            {error && <p className="alert alert-danger" role="alert">{error}</p>}
+            <p>Activate <strong>{activation.code}</strong> as the only active currency?</p>
+            <div className="alert alert-warning mb-0 d-flex align-items-center gap-2" role="alert">
+              <Icon icon="lucide:triangle-alert" className="flex-shrink-0" aria-hidden="true" />
+              <span>All other currencies will be deactivated.</span>
+            </div>
+          </Modal.Body>
+          <Modal.Footer>
+            <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => { setActivation(null); setError(''); }}>Cancel</button>
+            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => persist(activation.method, activation.id, activation.fields, activation.message, true)}>{saving ? 'Activating…' : 'Activate currency'}</button>
+          </Modal.Footer>
+        </>}
+
         {dialog && (
           <form onSubmit={deleting ? (event) => {
             event.preventDefault();
             persist('DELETE', selected.id, null, `${selected.code} deleted.`);
-          } : saveCurrency} className="currency-dialog-form">
+          } : saveCurrency} className="currency-dialog-form" style={activation ? { display: 'none' } : undefined}>
             <Modal.Header closeButton={!saving}>
               <Modal.Title as="h2" id="currency-dialog-title" className="fs-5">
                 {deleting ? 'Delete currency' : editing ? 'Edit currency' : 'Add currency'}

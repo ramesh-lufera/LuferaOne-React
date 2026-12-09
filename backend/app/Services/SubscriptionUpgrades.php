@@ -10,7 +10,9 @@ class SubscriptionUpgrades
 {
     public function options(object $subscription): array
     {
-        abort_unless($subscription->status === 'active' && $subscription->starts_at && $subscription->expires_at && CarbonImmutable::parse($subscription->expires_at, 'UTC')->isFuture(), 422, 'Only active, unexpired plans can be upgraded.');
+        $hasPendingUpgrade = DB::table('subscription_upgrades as u')->join('subscriptions as s', 's.id', '=', 'u.to_subscription_id')
+            ->where('u.from_subscription_id', $subscription->id)->where('s.status', 'pending')->exists();
+        abort_unless(($subscription->status === 'active' || ($subscription->status === 'inactive' && $hasPendingUpgrade)) && $subscription->starts_at && $subscription->expires_at && CarbonImmutable::parse($subscription->expires_at, 'UTC')->isFuture(), 422, 'Only active, unexpired plans can be upgraded.');
         $source = json_decode($subscription->source_item, true, flags: JSON_THROW_ON_ERROR);
         $kind = $source['kind'];
         abort_unless(in_array($kind, ['packages', 'products'], true), 422);
@@ -79,21 +81,87 @@ class SubscriptionUpgrades
         return ['current' => ['id' => $subscription->id, 'name' => $subscription->name, 'price_cents' => $currentPrice,
             'features' => json_decode($current->inclusions, true, flags: JSON_THROW_ON_ERROR),
             'duration_value' => $subscription->duration_value, 'duration_unit' => $subscription->duration_unit],
-            'unused_days' => $credit['unused_days'], 'expires_at' => $pending ? CarbonImmutable::parse($pending->expires_at, 'UTC')->toIso8601String() : app(SubscriptionPlans::class)->expiration(CarbonImmutable::now('UTC'), (int) $subscription->duration_value, $subscription->duration_unit)->toIso8601String(),
+            'funding' => $credit['funding'], 'unused_days' => $credit['unused_days'], 'total_days' => $credit['total_days'], 'credit_basis_cents' => $credit['purchase_cents'], 'purchase_value_cents' => $credit['purchase_value_cents'], 'expires_at' => $pending ? CarbonImmutable::parse($pending->expires_at, 'UTC')->toIso8601String() : app(SubscriptionPlans::class)->expiration(CarbonImmutable::now('UTC'), (int) $subscription->duration_value, $subscription->duration_unit)->toIso8601String(),
             'plans' => $options, 'pending_upgrade' => $pending];
+    }
+
+    private function periodDays(object $subscription): int
+    {
+        $start = CarbonImmutable::parse($subscription->starts_at, 'UTC')->setTimezone('Asia/Kolkata')->startOfDay()->getTimestamp();
+        $end = CarbonImmutable::parse($subscription->expires_at, 'UTC')->setTimezone('Asia/Kolkata')->startOfDay()->getTimestamp();
+
+        return intdiv(max(0, $end - $start), 86400);
+    }
+
+    private function prorate(int $value, int $days, int $totalDays): int
+    {
+        $days = max(0, min($totalDays, $days));
+
+        return $totalDays > 0 ? intdiv($value, $totalDays) * $days
+            + intdiv(($value % $totalDays) * $days + intdiv($totalDays, 2), $totalDays) : 0;
+    }
+
+    private function purchaseValue(object $subscription): int
+    {
+        $upgrade = DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->first();
+
+        return max(0, (int) ($upgrade->total_cents ?? round((float) $subscription->total * 100)));
+    }
+
+    private function funding(object $subscription, array $seen = []): array
+    {
+        if (isset($seen[$subscription->id])) {
+            return ['paid_cents' => 0, 'carried_credit_cents' => 0, 'total_cents' => 0];
+        }
+        $seen[$subscription->id] = true;
+        $paid = $subscription->invoice_id ? (int) DB::table('payments')->where('invoice_id', $subscription->invoice_id)->sum('amount_cents') : 0;
+        $upgrade = DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->first();
+        $carried = 0;
+        if ($upgrade) {
+            $source = DB::table('subscriptions')->find($upgrade->from_subscription_id);
+            if ($source && $source->starts_at && $source->expires_at) {
+                $carried = min((int) $upgrade->credit_cents, $this->prorate($this->funding($source, $seen)['total_cents'], (int) $upgrade->unused_days, $this->periodDays($source)));
+            }
+        }
+
+        return ['paid_cents' => max(0, $paid), 'carried_credit_cents' => $carried,
+            'total_cents' => min($this->purchaseValue($subscription), max(0, $paid) + $carried)];
     }
 
     private function credit(object $subscription): array
     {
-        $start = CarbonImmutable::parse($subscription->starts_at, 'UTC')->setTimezone('Asia/Kolkata')->startOfDay()->getTimestamp();
+        $totalDays = $this->periodDays($subscription);
         $end = CarbonImmutable::parse($subscription->expires_at, 'UTC')->setTimezone('Asia/Kolkata')->startOfDay()->getTimestamp();
         $today = CarbonImmutable::now('Asia/Kolkata')->startOfDay()->getTimestamp();
-        $remaining = max(0, min($end - $start, $end - $today));
-        $paid = $subscription->invoice_id ? (int) DB::table('payments')->where('invoice_id', $subscription->invoice_id)->lockForUpdate()->get(['amount_cents'])->sum('amount_cents') : 0;
-        $previous = DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->first();
-        $funded = min((int) ($previous->total_cents ?? round((float) $subscription->total * 100)), $paid + (int) ($previous->credit_cents ?? 0));
+        $unusedDays = min($totalDays, intdiv(max(0, $end - $today), 86400));
+        $funding = $this->funding($subscription);
+        $funded = $funding['total_cents'];
 
-        return ['unused_days' => (int) floor($remaining / 86400), 'credit_cents' => $end > $start ? (int) floor($funded * $remaining / ($end - $start)) : 0];
+        return ['funding' => $funding, 'unused_days' => $unusedDays, 'total_days' => $totalDays, 'purchase_cents' => $funded,
+            'purchase_value_cents' => $this->purchaseValue($subscription), 'credit_cents' => $this->prorate($funded, $unusedDays, $totalDays)];
+    }
+
+    public function orderSummary(object $subscription): ?array
+    {
+        $upgrade = DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->first();
+        if (! $upgrade) {
+            return null;
+        }
+        $quote = $upgrade->quote_snapshot ? json_decode($upgrade->quote_snapshot, true, flags: JSON_THROW_ON_ERROR) : null;
+        if (! $quote) {
+            $part = json_decode($subscription->components, true, flags: JSON_THROW_ON_ERROR)[0];
+            $rate = (float) ($part['tax']['rate'] ?? 0);
+            $tax = (int) round($upgrade->total_cents * $rate / (100 + $rate));
+            $part['base_amount'] = number_format(($upgrade->total_cents - $tax) / 100, 2, '.', '');
+            $part['tax_amount'] = number_format($tax / 100, 2, '.', '');
+            $part['total'] = number_format($upgrade->total_cents / 100, 2, '.', '');
+            $quote = ['items' => [$part], 'tax' => $part['tax_amount']];
+        }
+
+        return ['from_subscription_id' => $upgrade->from_subscription_id,
+            'from_name' => DB::table('subscriptions')->where('id', $upgrade->from_subscription_id)->value('name') ?? 'Previous plan',
+            'original_components' => $quote['items'], 'total_cents' => (int) $upgrade->total_cents,
+            'tax_cents' => (int) round((float) $quote['tax'] * 100), 'credit_cents' => (int) $upgrade->credit_cents];
     }
 
     public function create(object $subscription, int $target, string $key, int $actor): object
@@ -133,10 +201,12 @@ class SubscriptionUpgrades
             DB::table('subscription_upgrades')->insert([
                 'from_subscription_id' => $subscription->id, 'to_subscription_id' => $new->id, 'target_plan_id' => $target,
                 'actor_id' => $actor, 'request_key' => $key, 'total_cents' => $plan['total_cents'], 'credit_cents' => $plan['credit_cents'],
-                'unused_days' => $options['unused_days'], 'created_at' => now(), 'updated_at' => now(),
+                'quote_snapshot' => json_encode($quote, JSON_THROW_ON_ERROR), 'unused_days' => $options['unused_days'], 'created_at' => now(), 'updated_at' => now(),
             ]);
             $invoice = app(SubscriptionInvoicing::class)->ensure($new->id, $actor);
             DB::table('invoices')->where('id', $invoice->id)->update(['notes' => 'Upgrade from '.$subscription->name.'. Unused-plan credit: INR '.number_format($plan['credit_cents'] / 100, 2, '.', '').' ('.$options['unused_days'].' unused days).']);
+
+            DB::table('subscriptions')->where('id', $subscription->id)->update(['status' => 'inactive', 'auto_renewal' => false, 'updated_at' => now()]);
 
             $this->completePayment($new->id, $actor);
 
@@ -182,19 +252,28 @@ class SubscriptionUpgrades
         DB::table('invoices')->where('id', $subscription->invoice_id)->lockForUpdate()->firstOrFail();
         $paid = (int) DB::table('payments')->where('invoice_id', $subscription->invoice_id)->lockForUpdate()->get(['amount_cents'])->sum('amount_cents');
         abort_unless($paid === 0, 422, 'This upgrade has recorded payments. Contact an administrator before cancelling it.');
+        $upgrade = DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->first();
+        $original = DB::table('subscriptions')->where('id', $upgrade->from_subscription_id)->lockForUpdate()->firstOrFail();
+        $hasOtherUpgrade = DB::table('subscription_upgrades as u')->join('subscriptions as s', 's.id', '=', 'u.to_subscription_id')
+            ->where('u.from_subscription_id', $original->id)->where('s.id', '!=', $subscription->id)->whereIn('s.status', ['pending', 'active'])->exists();
+        if ($original->status === 'inactive' && $original->approval_status !== 'rejected' && $original->expires_at && CarbonImmutable::parse($original->expires_at, 'UTC')->isFuture() && ! $hasOtherUpgrade) {
+            DB::table('subscriptions')->where('id', $original->id)->update(['status' => 'active', 'updated_at' => now()]);
+        }
+
     }
 
     public function activate(object $subscription): void
     {
+        $hasReplacement = DB::table('subscription_upgrades as u')->join('subscriptions as s', 's.id', '=', 'u.to_subscription_id')
+            ->where('u.from_subscription_id', $subscription->id)->whereIn('s.status', ['pending', 'active'])->exists();
+        abort_if($hasReplacement, 422, 'This plan has been replaced by an upgrade and must remain inactive.');
+
         $upgrade = DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->first();
         if (! $upgrade || $subscription->status === 'active') {
             return;
         }
         $original = DB::table('subscriptions')->where('id', $upgrade->from_subscription_id)->lockForUpdate()->firstOrFail();
-        abort_unless($original->status === 'active', 422, 'The original plan is no longer active. Contact support before approving this upgrade.');
-        $invoice = DB::table('invoices')->where('id', $subscription->invoice_id)->lockForUpdate()->firstOrFail();
-        $paid = (int) DB::table('payments')->where('invoice_id', $invoice->id)->lockForUpdate()->get(['amount_cents'])->sum('amount_cents');
-        abort_unless($paid >= (int) $invoice->total_cents, 422, 'Complete the upgrade invoice payment before activating this plan.');
+        abort_unless(in_array($original->status, ['active', 'inactive'], true) && $original->approval_status !== 'rejected', 422, 'The original plan is no longer eligible for this upgrade. Contact support before approving it.');
         DB::table('subscriptions')->where('id', $original->id)->update(['status' => 'inactive', 'auto_renewal' => false, 'updated_at' => now()]);
     }
 }

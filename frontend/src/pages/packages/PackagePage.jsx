@@ -7,6 +7,7 @@ import ExternalPricingGate from '../categories/external/ExternalPricingGate';
 import MasterLayout from '../../masterLayout/MasterLayout';
 import { api } from '../../services/api';
 import CatalogApiDetails from '../../components/CatalogApiDetails';
+import CatalogPrice from '../../components/CatalogPrice';
 import PackageGallery from './PackageGallery';
 import './PackagePage.css';
 
@@ -52,7 +53,6 @@ function PackageDetails({ external = false }) {
     </ExternalCatalogDetails>
   );
   const price = item.durations[duration];
-  const money = (value) => Number(value).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 
   return <article className={`package-detail ${external ? 'package-detail-external' : ''}`}>
     {!external && state?.message && <p className="alert alert-success m-16" role="status">{state.message}</p>}
@@ -75,7 +75,7 @@ function PackageDetails({ external = false }) {
           <h2>{item.title}</h2>
           <p className="package-subtitle">{item.subtitle}</p>
           {item.pricing_locked ? <Link className="package-sign-in" to={`/sign-in?returnTo=${encodeURIComponent(pathname)}`}>Sign in to view pricing</Link> : <>
-            <p className="package-price"><span>{money(price.price)}</span> {price.preview_price != null && price.preview_price !== '' && <del>{money(price.preview_price)}</del>}</p>
+            <CatalogPrice price={price.price} previewPrice={price.preview_price} />
           </>}
           <p className="package-short-description">{item.short_description}</p>
           <div className="package-purchase">

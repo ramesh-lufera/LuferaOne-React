@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import useActiveCurrency from '../../helper/useActiveCurrency';
 
 const amount = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const units = ['day', 'week', 'month', 'year'];
@@ -10,6 +11,8 @@ const durationLabel = ({ value, unit }) =>
 
 export default function CategoryPackagePricing({ packages, external = false, signInPath }) {
   const [duration, setDuration] = useState('');
+  const { currency, error: currencyError, retry: retryCurrency } = useActiveCurrency();
+  const priceLabel = (value) => currency ? `${currency.symbol} ${amount.format(value)}` : '—';
   const options = [...new Map(packages.flatMap((item) =>
     item.durations.map((entry) => [durationKey(entry), entry])
   )).values()].sort((first, second) =>
@@ -30,6 +33,7 @@ export default function CategoryPackagePricing({ packages, external = false, sig
 
   return (
     <div className={`category-package-pricing${external ? ' category-package-pricing-external' : ''}`}>
+      {currencyError && <div className="alert alert-danger" role="alert">Unable to load the active currency. <button type="button" className="btn btn-sm btn-outline-danger" onClick={retryCurrency}>Try again</button></div>}
       {options.length > 0 && (
         <div className="category-package-durations" role="group" aria-label="Package duration">
           {options.map((entry) => (
@@ -49,9 +53,9 @@ export default function CategoryPackagePricing({ packages, external = false, sig
               <h3><Link className="category-package-title-link" to={item.page_path}>{item.title || item.name}</Link></h3>
               {item.subtitle && <p className="category-package-subtitle">{item.subtitle}</p>}
               {price ? <p className="category-package-price">
-                {Number(price.preview_price) > Number(price.price) && <del>{`₹ ${amount.format(price.preview_price)}`}</del>}
+                {Number(price.preview_price) > Number(price.price) && <del>{priceLabel(price.preview_price)}</del>}
                 <span className="category-package-current-price">
-                  <strong>{`₹ ${amount.format(price.price)}`}</strong>
+                  <strong>{priceLabel(price.price)}</strong>
                   <span>/{external ? ' ' : ''}{durationLabel(price)}</span>
                 </span>
               </p> : <p className="category-package-price"><Link to={signInPath}>Sign in to view pricing</Link></p>}

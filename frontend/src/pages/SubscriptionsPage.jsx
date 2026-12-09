@@ -8,15 +8,15 @@ import ModuleTable, { ModuleTableToolbar, ModuleTablePagination } from '../compo
 import ModuleTableCell from '../components/ModuleTableCell';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import { api } from '../services/api';
+import useActiveCurrency from '../helper/useActiveCurrency';
 import { useAccessUser } from '../helper/AccessContext';
 import { readCart, saveCart } from '../helper/shoppingCart';
 import './SubscriptionsPage.css';
 
-const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value || 0));
 const date = (value) => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value)) : '—';
 const duration = (record) => `${record.duration_value} ${record.duration_unit}${Number(record.duration_value) === 1 ? '' : 's'}`;
 
-function PendingActions({ record, onCancel, onSupport }) {
+function PendingActions({ record, onCancel, onApprove, onSupport }) {
   const [open, setOpen] = useState(false);
   const target = useRef(null);
   const focusMenuItem = useCallback((element) => { element?.focus({ preventScroll: true }); }, []);
@@ -26,6 +26,7 @@ function PendingActions({ record, onCancel, onSupport }) {
       <Popover id={`pending-actions-${record.id}`} className="subscription-actions-popover" onKeyDown={(event) => { if (event.key === 'Escape') { setOpen(false); target.current?.focus({ preventScroll: true }); } }}>
         <Popover.Body><div role="menu" aria-label={`Pending plan actions for ${record.name}`}>
           <button role="menuitem" type="button" className="subscription-menu-cancel" ref={focusMenuItem} onClick={() => { setOpen(false); onCancel(record); }}>Cancel order</button>
+          <button role="menuitem" type="button" disabled={!record.can_manage || !record.checkout_reference?.startsWith('CHK-')} title={!record.can_manage ? 'Only subscription administrators can approve orders' : !record.checkout_reference?.startsWith('CHK-') ? 'Complete and save checkout before approving this order' : undefined} onClick={() => { setOpen(false); onApprove(record); }}>Approve order</button>
           <button role="menuitem" type="button" onClick={() => { setOpen(false); onSupport(record); }}>Contact support</button>
         </div></Popover.Body>
       </Popover>
@@ -33,7 +34,7 @@ function PendingActions({ record, onCancel, onSupport }) {
   </>;
 }
 
-function ActivePlanSummary({ detail, onViewMore, onRecordPayment, onInvoice, invoiceBusy, onReview, reviewBusy, onUpgrade }) {
+function ActivePlanSummary({ money, detail, onViewMore, onRecordPayment, onInvoice, invoiceBusy, onReview, reviewBusy, onUpgrade }) {
   const payments = detail.payments || [];
   const addons = (detail.components || []).filter((part) => part.is_addon);
   const period = `${detail.duration_value} ${detail.duration_unit[0].toUpperCase()}${detail.duration_unit.slice(1)}${Number(detail.duration_value) === 1 ? '' : 's'}`;
@@ -41,7 +42,7 @@ function ActivePlanSummary({ detail, onViewMore, onRecordPayment, onInvoice, inv
     <h3>{detail.name}</h3>
     <p className="subscription-panel-business">{detail.business_name || '—'}</p>
     <dl className="subscription-panel-facts">
-      <div><dt>Status</dt><dd className={`subscription-panel-status is-${detail.approval_status === 'rejected' ? 'rejected' : detail.status}`}>{detail.status_label || (detail.stored_status === 'cancelled' ? 'Cancelled' : `${detail.status[0].toUpperCase()}${detail.status.slice(1)}`)}</dd></div>
+      <div><dt>Status</dt><dd className={`subscription-panel-status is-${detail.approval_status === 'rejected' ? 'rejected' : detail.approval_status === 'approved' && detail.status === 'active' ? 'approved' : detail.status}`}>{detail.status_label || (detail.stored_status === 'cancelled' ? 'Cancelled' : `${detail.status[0].toUpperCase()}${detail.status.slice(1)}`)}</dd></div>
       <div><dt>Expiration date</dt><dd>{detail.expires_at ? new Date(detail.expires_at).toISOString().slice(0, 10) : '—'}</dd></div>
       <div><dt>Period</dt><dd>{period}</dd></div>
       <div><dt>Auto renewal</dt><dd>{detail.auto_renewal ? 'On' : 'Off'}</dd></div>
@@ -59,7 +60,7 @@ function ActivePlanSummary({ detail, onViewMore, onRecordPayment, onInvoice, inv
   </div>;
 }
 
-function PlansTable({ status, title, refresh, onDetails, onCancel, onSupport }) {
+function PlansTable({ status, title, refresh, onDetails, onCancel, onApprove, onSupport }) {
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(10);
   const [page, setPage] = useState(1);
@@ -98,7 +99,7 @@ function PlansTable({ status, title, refresh, onDetails, onCancel, onSupport }) 
           <td><ModuleTableCell id={`subscription-business-${record.id}`}>{record.business_name || '—'}</ModuleTableCell></td>
           {pending ? <td className="text-center">{record.can_resume ? <Link className="btn btn-primary subscription-continue" to={`/cart?subscription=${record.id}`}>Continue to Cart</Link> : <span className="text-secondary-light text-sm">{record.checkout_reference?.startsWith('CHK-') ? 'Pending approval' : 'Customer checkout'}</span>}</td>
             : <><td>{date(record.expires_at)}</td><td className="text-center">{record.auto_renewal ? 'On' : 'Off'}</td></>}
-          <td className="text-center">{pending ? <PendingActions record={record} onCancel={onCancel} onSupport={onSupport} /> : <button className="module-table-action subscription-action" type="button" aria-haspopup="dialog" aria-label={`Details for ${record.name} (${record.checkout_reference})`} onClick={() => onDetails(record.id)}>›</button>}</td>
+          <td className="text-center">{pending ? <PendingActions record={record} onCancel={onCancel} onApprove={onApprove} onSupport={onSupport} /> : <button className="module-table-action subscription-action" type="button" aria-haspopup="dialog" aria-label={`Details for ${record.name} (${record.checkout_reference})`} onClick={() => onDetails(record.id)}>›</button>}</td>
         </tr>) : <tr><td colSpan={columns.length} className="text-center py-24">{loading ? <span role="status">Loading {title.toLowerCase()}…</span> : error ? 'Plans unavailable.' : 'No data available in table'}</td></tr>}
       </ModuleTable>
       <ModuleTablePagination page={page} pages={result?.last_page || 1} loading={loading || Boolean(error)} from={!loading && !error ? result?.from || 0 : 0} to={!loading && !error ? result?.to || 0 : 0} total={!error ? result?.total || 0 : 0} onPageChange={setPage} label={`${title} pages`} />
@@ -107,9 +108,11 @@ function PlansTable({ status, title, refresh, onDetails, onCancel, onSupport }) 
 }
 
 export default function SubscriptionsPage() {
+  const { money, error: currencyError, retry: retryCurrency } = useActiveCurrency();
   const navigate = useNavigate();
   const user = useAccessUser();
   const [cancelRecord, setCancelRecord] = useState(null);
+  const [approveRecord, setApproveRecord] = useState(null);
   const [supportRecord, setSupportRecord] = useState(null);
   const [actionError, setActionError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
@@ -214,15 +217,19 @@ export default function SubscriptionsPage() {
   function clearCancelledCart(record, result) {
     if (record.can_resume && result.item_key) saveCart(readCart().filter((item) => `${item.kind}:${item.filename}` !== result.item_key));
   }
-  async function cancelOrder() {
+  async function changePendingOrder(action, record) {
     if (actionPending.current) return;
     actionPending.current = true;
     setActionBusy(true);
     setActionError('');
     try {
-      const result = await api(`/subscriptions/${cancelRecord.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cancel' }) });
-      clearCancelledCart(cancelRecord, result.subscription);
-      setCancelRecord(null);
+      const result = await api(`/subscriptions/${record.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+      if (action === 'cancel') {
+        clearCancelledCart(record, result.subscription);
+        setCancelRecord(null);
+      } else {
+        setApproveRecord(null);
+      }
       setRefresh((value) => value + 1);
     } catch (failure) { setActionError(failure.message); }
     finally { actionPending.current = false; setActionBusy(false); }
@@ -241,16 +248,22 @@ export default function SubscriptionsPage() {
     finally { actionPending.current = false; setActionBusy(false); }
   }
   return <MasterLayout>
+    {currencyError && <div role="alert" className="alert alert-danger">Unable to load the active currency. <button type="button" className="btn btn-sm btn-outline-danger" onClick={retryCurrency}>Try again</button></div>}
     <ModulePageHeader title="Subscriptions" />
     <div className="subscriptions-page">
       {cartError && <div className="alert alert-danger" role="alert">Unable to load cart plans. {cartError} <button type="button" onClick={() => setCartRetry((value) => value + 1)}>Try again</button></div>}
       {!cartReady && <p role="status">Loading cart plans…</p>}
-      {cartReady && ['pending', 'active', 'inactive'].map((status) => <PlansTable key={status} status={status} title={`${status[0].toUpperCase()}${status.slice(1)} Plans`} refresh={refresh} onDetails={(id) => { setDetailSection(status); setDetailId(id); }} onCancel={(record) => { setActionError(''); setCancelRecord(record); }} onSupport={(record) => { setActionError(''); setSupportSuccess(''); setSupportErrors({}); setSupportSubject(''); setSupportMessage(''); setSupportRecord(record); }} />)}
+      {cartReady && ['pending', 'active', 'inactive'].map((status) => <PlansTable key={status} status={status} title={`${status[0].toUpperCase()}${status.slice(1)} Plans`} refresh={refresh} onDetails={(id) => { setDetailSection(status); setDetailId(id); }} onCancel={(record) => { setActionError(''); setCancelRecord(record); }} onApprove={(record) => { setActionError(''); setApproveRecord(record); }} onSupport={(record) => { setActionError(''); setSupportSuccess(''); setSupportErrors({}); setSupportSubject(''); setSupportMessage(''); setSupportRecord(record); }} />)}
     </div>
     <Modal show={Boolean(cancelRecord)} onHide={() => { if (!actionPending.current) setCancelRecord(null); }} centered aria-labelledby="cancel-order-title">
       <Modal.Header closeButton={!actionBusy}><Modal.Title id="cancel-order-title">Cancel order</Modal.Title></Modal.Header>
       <Modal.Body>{actionError && <div role="alert" className="alert alert-danger">{actionError}</div>}Cancel the order for <strong>{cancelRecord?.name}</strong>? It will move to Inactive Plans.</Modal.Body>
-      <Modal.Footer><button type="button" className="btn btn-outline-secondary" disabled={actionBusy} onClick={() => setCancelRecord(null)}>Go back</button><button type="button" className="btn btn-danger" disabled={actionBusy} onClick={cancelOrder}>{actionBusy ? 'Cancelling…' : 'Cancel order'}</button></Modal.Footer>
+      <Modal.Footer><button type="button" className="btn btn-outline-secondary" disabled={actionBusy} onClick={() => setCancelRecord(null)}>Go back</button><button type="button" className="btn btn-danger" disabled={actionBusy} onClick={() => changePendingOrder('cancel', cancelRecord)}>{actionBusy ? 'Cancelling…' : 'Cancel order'}</button></Modal.Footer>
+    </Modal>
+    <Modal show={Boolean(approveRecord)} onHide={() => { if (!actionPending.current) setApproveRecord(null); }} centered aria-labelledby="approve-order-title">
+      <Modal.Header closeButton={!actionBusy}><Modal.Title id="approve-order-title">Approve order</Modal.Title></Modal.Header>
+      <Modal.Body>{actionError && <div role="alert" className="alert alert-danger">{actionError}</div>}Approve the order for <strong>{approveRecord?.name}</strong>? It will move to Active Plans.</Modal.Body>
+      <Modal.Footer><button type="button" className="btn btn-outline-secondary" disabled={actionBusy} onClick={() => setApproveRecord(null)}>Go back</button><button type="button" className="btn btn-primary" disabled={actionBusy} onClick={() => changePendingOrder('approve', approveRecord)}>{actionBusy ? 'Approving…' : 'Approve order'}</button></Modal.Footer>
     </Modal>
     <Modal show={Boolean(supportRecord)} onHide={() => { if (!actionPending.current) setSupportRecord(null); }} dialogClassName="subscription-support-dialog" centered aria-labelledby="contact-support-title">
       <Modal.Header closeButton={!actionBusy}><Modal.Title id="contact-support-title">Contact Support</Modal.Title></Modal.Header>
@@ -272,7 +285,7 @@ export default function SubscriptionsPage() {
       <Modal.Body>
         {error && <div className="alert alert-danger" role="alert">{error}{!detail && <button type="button" className="btn btn-sm btn-outline-secondary ms-12" onClick={() => setDetailRetry((value) => value + 1)}>Try again</button>}</div>}
         {paymentNotice && <div className="alert alert-success" role="status">{paymentNotice}</div>}
-        {detail && activePanel && <ActivePlanSummary detail={detail} onUpgrade={() => navigate(`/subscriptions/upgrade?id=${detail.id}`)} onReview={update} reviewBusy={saving} onInvoice={openInvoice} invoiceBusy={saving} onRecordPayment={openPayment} onViewMore={() => navigate(`/subscriptions/order-summary?id=${detail.id}`)} />}
+        {detail && activePanel && <ActivePlanSummary money={money} detail={detail} onUpgrade={() => navigate(`/subscriptions/upgrade?id=${detail.id}`)} onReview={update} reviewBusy={saving} onInvoice={openInvoice} invoiceBusy={saving} onRecordPayment={openPayment} onViewMore={() => navigate(`/subscriptions/order-summary?id=${detail.id}`)} />}
         {!detail ? !error && <p role="status">Loading subscription…</p> : (!activePanel) && <div id="subscription-expanded-details">
           <h3 className="text-lg">{detail.name}</h3>
           <dl className="subscription-details">

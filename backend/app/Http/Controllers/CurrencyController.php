@@ -69,6 +69,12 @@ class CurrencyController extends Controller
                 'active' => [...$presence, 'boolean'],
             ]);
 
+            if (! empty($data['active'])) {
+                DB::table('currencies')->where('active', true)
+                    ->when($record, fn ($query) => $query->where('id', '!=', $record->id))
+                    ->update(['active' => false, 'updated_at' => now()]);
+            }
+
             $fields = [...$data, 'updated_at' => now()];
             if ($record) {
                 DB::table('currencies')->where('id', $record->id)->update($fields);
@@ -97,12 +103,14 @@ class CurrencyController extends Controller
 
     private function refreshDefaultStatus(): void
     {
-        $alternativeIsActive = DB::table('currencies')
-            ->where('code', '!=', self::DEFAULT_CODE)->where('active', true)->exists();
+        $activeId = DB::table('currencies')->where('code', '!=', self::DEFAULT_CODE)
+            ->where('active', true)->orderBy('id')->value('id')
+            ?? DB::table('currencies')->where('code', self::DEFAULT_CODE)->value('id');
 
-        DB::table('currencies')->where('code', self::DEFAULT_CODE)
-            ->where('active', $alternativeIsActive)
-            ->update(['active' => ! $alternativeIsActive, 'updated_at' => now()]);
+        DB::table('currencies')->where('id', '!=', $activeId)->where('active', true)
+            ->update(['active' => false, 'updated_at' => now()]);
+        DB::table('currencies')->where('id', $activeId)->where('active', false)
+            ->update(['active' => true, 'updated_at' => now()]);
     }
 
     private function currencies(): array
