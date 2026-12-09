@@ -1,15 +1,16 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useHref, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useHref, useLocation, useNavigate } from 'react-router-dom';
 import ModulePageHeader from '../components/ModulePageHeader';
 import AuthBrandingImage from '../components/AuthBrandingImage';
 import FormShareDialog from '../components/FormShareDialog';
 import { useAccessUser } from '../helper/AccessContext';
 import useCompanyBranding from '../helper/useCompanyBranding';
+import printWizardForm from '../helper/printWizardForm';
 import MasterLayout from '../masterLayout/MasterLayout';
 import FormBuilderOverview from './FormBuilderOverview';
-import { fetchForms, finishLocalImport, formSnapshotHash, formSnapshotParam, formStorageKeys, formViewChangeKey, readLocalForms, saveForm, submitForm, updateFormActive } from './formBuilderStorage';
+import { fetchForms, finishLocalImport, formSnapshotHash, formSnapshotParam, formStorageKeys, formViewChangeKey, readLocalForms, reviewFormField, saveForm, submitForm, updateFormActive } from './formBuilderStorage';
 import './FormBuilderPage.css';
 
 const fieldTypes = {
@@ -150,14 +151,14 @@ function FieldInput({ field, preview = false, position }) {
   );
 }
 
-function SubmissionConfirmation({ message, warning, logo, siteLogo }) {
+function SubmissionConfirmation({ message, warning, logo, siteLogo, as: Root = 'main' }) {
   const heading = useRef(null);
   useEffect(() => {
     heading.current?.focus();
   }, []);
 
   return (
-    <main className="form-builder form-builder-view form-builder-confirmation">
+    <Root className="form-builder form-builder-view form-builder-confirmation">
       <div className="form-confirmation-brand">
         <AuthBrandingImage src={logo} alt="Company logo" />
       </div>
@@ -173,7 +174,7 @@ function SubmissionConfirmation({ message, warning, logo, siteLogo }) {
           <p><strong>Powered by <AuthBrandingImage src={siteLogo} alt="Site logo" /> Lufera Infotech</strong></p>
         </div>
       </section>
-    </main>
+    </Root>
   );
 }
 
@@ -195,12 +196,48 @@ function ResponseCopyOption() {
   );
 }
 
-function FormPreview({ draft, message, record }) {
+function WizardFieldActions({ field, editTo, onReview, disabled }) {
+  const label = field.label.trim() || fieldLabel(field.type);
+  return (
+    <div className="form-builder-wizard-field-actions">
+      <Link className="wizard-field-edit" data-theme-exempt to={editTo}
+        state={{ wizardFieldId: field.id }} aria-label={`Edit ${label} field`}>Edit</Link>
+      <button className="wizard-field-approve" data-theme-exempt type="button" aria-label={`Approve ${label} field`}
+        aria-pressed={field.wizardReview === 'approved'} disabled={disabled}
+        onClick={() => onReview('approved')}>Approve</button>
+      <button className="wizard-field-reject" data-theme-exempt type="button" aria-label={`Reject ${label} field`}
+        aria-pressed={field.wizardReview === 'rejected'} disabled={disabled}
+        onClick={() => onReview('rejected')}>Reject</button>
+    </div>
+  );
+}
+
+function fieldAnswers(answers, position) {
+  const name = `answers[${position}]`;
+  return [...answers.getAll(name), ...answers.getAll(`${name}[]`)]
+    .map((value) => typeof value === 'string' ? value : value.name)
+    .filter((value) => value.trim() !== '');
+}
+
+function FormPreview({ draft, message, record, onReviewed }) {
   const [result, setResult] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const [sending, setSending] = useState(false);
   const [responseCount, setResponseCount] = useState(0);
+  const [completedFields, setCompletedFields] = useState(0);
   const sendingRef = useRef(false);
+  const reviewingRef = useRef(false);
+  const formRef = useRef(null);
+  const [exportError, setExportError] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState(null);
+  const [selectedForReview, setSelectedForReview] = useState(() => new Set());
+  const wizard = record?.draft.savedFromWizard === true;
+  const fieldIds = wizard ? draft.fields.map(({ id }) => id) : [];
+  const selectedFieldIds = fieldIds.filter((id) => selectedForReview === null || selectedForReview.has(id));
+  const showProgress = wizard && draft.active && draft.fields.length > 0;
+  const progress = showProgress ? Math.min(100, Math.floor(completedFields * 100 / draft.fields.length)) : 0;
+  const Root = wizard ? 'div' : 'main';
   const branding = useCompanyBranding();
 
   useEffect(() => {
@@ -210,8 +247,32 @@ function FormPreview({ draft, message, record }) {
     return () => window.clearTimeout(timer);
   }, [result]);
 
+  function updateProgress(event) {
+    const answers = new FormData(event.currentTarget);
+    const completed = draft.fields.filter((_, position) => fieldAnswers(answers, position).length > 0).length;
+    setCompletedFields(completed);
+  }
+
+  function exportPdf() {
+    setExportError('');
+    try {
+      const answers = new FormData(formRef.current);
+      printWizardForm({
+        title: draft.title.trim() || 'Untitled form',
+        description: draft.description,
+        fields: draft.fields.map((field, position) => ({
+          label: field.label.trim() || fieldLabel(field.type),
+          values: fieldAnswers(answers, position),
+        })),
+      });
+    } catch {
+      setExportError('Could not export the form as a PDF.');
+    }
+  }
+
   async function submit(event) {
     event.preventDefault();
+    if (reviewingRef.current || !draft.active) return;
     if (!record) {
       setResult({ text: 'Preview passed validation. No response was saved.' });
       return;
@@ -237,6 +298,7 @@ function FormPreview({ draft, message, record }) {
           ? { text: [confirmationText, response.emailWarning].filter(Boolean).join('\n'), toast: true }
           : { text: response.emailWarning ?? response.message });
         setResponseCount((count) => count + 1);
+        setCompletedFields(0);
       }
     } catch (error) {
       setResult({ error: true, text: Object.values(error.errors ?? {})[0]?.[0] || error.message });
@@ -245,9 +307,36 @@ function FormPreview({ draft, message, record }) {
       setSending(false);
     }
   }
-  if (confirmation) return <SubmissionConfirmation {...confirmation} logo={branding.logo_url} siteLogo={branding.site_logo_url} />;
 
-  if (record && draft?.active === false && !message) {
+  function changeFieldSelection(fieldId, selected) {
+    setSelectedForReview((current) => {
+      const next = new Set(current ?? fieldIds);
+      if (selected) next.add(fieldId);
+      else next.delete(fieldId);
+      return next;
+    });
+  }
+
+  async function reviewFields(fields, decision) {
+    if (reviewingRef.current || sendingRef.current) return;
+    reviewingRef.current = true;
+    setReviewing(true);
+    setReviewNotice(null);
+    try {
+      onReviewed(await reviewFormField(record.id, fields, decision));
+      const subject = Array.isArray(fields) ? (fields.length === fieldIds.length ? 'All fields' : 'Selected fields') : 'Field';
+      setReviewNotice({ text: `${subject} ${decision}.` });
+    } catch (error) {
+      setReviewNotice({ error: true, text: error.message || 'Could not save the field decision.' });
+    } finally {
+      reviewingRef.current = false;
+      setReviewing(false);
+    }
+  }
+
+  if (confirmation) return <SubmissionConfirmation {...confirmation} logo={branding.logo_url} siteLogo={branding.site_logo_url} as={Root} />;
+
+  if (record && draft?.active === false && !message && !wizard) {
     return (
       <main className="form-builder form-builder-view form-builder-inactive">
         <section className="form-builder-panel form-builder-inactive-card" aria-labelledby="form-builder-inactive-title">
@@ -259,27 +348,79 @@ function FormPreview({ draft, message, record }) {
   }
 
   return (
-    <main className="form-builder form-builder-view">
+    <Root className="form-builder form-builder-view">
       {result?.toast && createPortal(
         <div className="form-builder-status form-builder-active-notice form-builder-reload-notice" role="status">{result.text}</div>,
         document.body,
       )}
       <div className="form-builder-view-surface">
+        {showProgress && (
+          <div className="form-builder-panel form-builder-wizard-progress d-grid gap-2">
+            <div className="d-flex justify-content-between align-items-center gap-2 fw-semibold">
+              <span id="wizard-form-progress-label">Form completion</span>
+              <span aria-hidden="true">{progress}%</span>
+            </div>
+            <div className="progress progress-sm rounded-pill" role="progressbar" aria-labelledby="wizard-form-progress-label"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+              <div className="progress-bar rounded-pill" style={{ width: `${progress}%`, backgroundColor: 'var(--builder-accent)' }} />
+            </div>
+          </div>
+        )}
+        {wizard && (
+          <div className="form-builder-wizard-field-actions form-builder-wizard-bulk-actions justify-content-end mt-0 mb-3"
+            role="group" aria-label="Wizard form actions">
+            {draft.fields.length > 0 && (
+              <>
+                <label className="form-builder-check me-auto">
+                  <input type="checkbox" checked={selectedFieldIds.length === fieldIds.length} disabled={reviewing || sending}
+                    ref={(input) => {
+                      if (input) input.indeterminate = selectedFieldIds.length > 0 && selectedFieldIds.length < fieldIds.length;
+                    }}
+                    onChange={(event) => setSelectedForReview(event.target.checked ? null : new Set())} />
+                  Select / Deselect All
+                </label>
+                <button className="wizard-field-approve" data-theme-exempt type="button" disabled={reviewing || sending || selectedFieldIds.length === 0}
+                  onClick={() => reviewFields(selectedFieldIds, 'approved')}>Bulk Approve</button>
+                <button className="wizard-field-reject" data-theme-exempt type="button" disabled={reviewing || sending || selectedFieldIds.length === 0}
+                  onClick={() => reviewFields(selectedFieldIds, 'rejected')}>Bulk Reject</button>
+              </>
+            )}
+            <button className="wizard-field-export" data-theme-exempt type="button" onClick={exportPdf}>
+              Export PDF
+            </button>
+          </div>
+        )}
+        {exportError && <p role="alert">{exportError}</p>}
         <section className="form-builder-panel form-builder-preview" aria-labelledby="form-builder-preview-title">
           <AuthBrandingImage className="form-builder-view-logo" src={branding.logo_url} alt="Company logo" />
           <h1 id="form-builder-preview-title">{draft?.title.trim() || 'Untitled form'}</h1>
           {draft?.description && <p>{draft.description}</p>}
-          {message || !draft?.active ? <p role="status">{message || 'This form is unavailable.'}</p> : (
-            <form key={responseCount} onInput={() => setResult(null)} onSubmit={submit}>
-              {draft.fields.map((field, position) => <FieldInput key={field.id} field={field} position={position} preview />)}
-              {record && draft.emailSubmitter && <ResponseCopyOption />}
-              <button className="form-builder-save" type="submit" disabled={sending}>{sending ? 'Submitting…' : 'Submit'}</button>
+          {message || (!draft?.active && !wizard) ? <p role="status">{message || 'This form is unavailable.'}</p> : (
+            <form key={responseCount} ref={formRef} onInput={() => setResult(null)} onChange={showProgress ? updateProgress : undefined} onSubmit={submit}>
+              {!draft.active && <p role="status">This form is inactive.</p>}
+              {reviewNotice && <p role={reviewNotice.error ? 'alert' : 'status'}>{reviewNotice.text}</p>}
+              {draft.fields.map((field, position) => wizard ? (
+                <div className="form-builder-field form-builder-wizard-review-field" key={field.id}>
+                  <label className="form-builder-check align-self-start">
+                    <input type="checkbox" checked={selectedFieldIds.includes(field.id)} disabled={reviewing || sending}
+                      aria-label={`Select ${field.label.trim() || fieldLabel(field.type)} field for bulk review`}
+                      onChange={(event) => changeFieldSelection(field.id, event.target.checked)} />
+                  </label>
+                  <div>
+                    <FieldInput field={field} position={position} preview={draft.active} />
+                    <WizardFieldActions field={field} editTo={`/form-builder?edit=${record.id}`}
+                      onReview={(decision) => reviewFields(field.id, decision)} disabled={reviewing || sending} />
+                  </div>
+                </div>
+              ) : <FieldInput key={field.id} field={field} position={position} preview />)}
+              {draft.active && record && draft.emailSubmitter && <ResponseCopyOption />}
+              {draft.active && <button className="form-builder-save" type="submit" disabled={sending || reviewing}>{sending ? 'Submitting…' : 'Submit'}</button>}
               {result && !result.toast && <p role={result.error ? 'alert' : 'status'}>{result.text}</p>}
             </form>
           )}
         </section>
       </div>
-    </main>
+    </Root>
   );
 }
 
@@ -437,7 +578,12 @@ function FormWorkspace({ storageKeys, record }) {
   const location = useLocation();
   const [draft, setDraft] = useState(() => record
     ? { ...record.draft, active: record.draft.active !== false }
-    : { title: '', description: '', fields: [], active: true });
+    : {
+      title: location.state?.wizardDraft?.title ?? '',
+      description: location.state?.wizardDraft?.description ?? '',
+      fields: [],
+      active: true,
+    });
   const [submissionSettings, setSubmissionSettings] = useState(() => location.state?.submissionSettings ?? {
     ...defaultSubmissionSettings,
     action: record?.draft.submissionAction ?? defaultSubmissionSettings.action,
@@ -456,8 +602,11 @@ function FormWorkspace({ storageKeys, record }) {
   const [savedSheet, setSavedSheet] = useState(null);
   const [settingsNotice, setSettingsNotice] = useState(() => location.state?.settingsSaved ? 1 : 0);
   const [savingActive, setSavingActive] = useState(false);
-  const [view, setView] = useState(() => location.state?.settingsSaved ? 'settings' : 'form');
-  const [selected, setSelected] = useState(null);
+  const [view, setView] = useState(() => {
+    if (location.state?.settingsSaved) return 'settings';
+    return location.state?.wizardDraft || record?.draft.savedFromWizard ? 'wizard' : 'form';
+  });
+  const [selected, setSelected] = useState(() => location.state?.wizardFieldId ?? null);
   const [status, setStatus] = useState(() => location.state?.formSaved ? 'Form saved.' : '');
   const [shareOpen, setShareOpen] = useState(false);
   const { fields } = draft;
@@ -513,6 +662,7 @@ function FormWorkspace({ storageKeys, record }) {
       const local = typeof record?.id === 'string' && record.id.startsWith('local-');
       const saved = await saveForm(local ? null : record?.id ?? null, {
         ...draft,
+        ...(view === 'wizard' && { savedFromWizard: true }),
         submissionAction: submissionSettings.action,
         submissionRedirectUrl: destination,
         submissionRowPosition: submissionSettings.rowPosition,
@@ -581,11 +731,19 @@ function FormWorkspace({ storageKeys, record }) {
     if (selected === id) setSelected(null);
   }
 
+  function updateField(id, changes) {
+    setDraft((current) => ({
+      ...current,
+      fields: current.fields.map((field) => field.id === id ? { ...field, ...changes } : field),
+    }));
+  }
+
   return (
     <div className="form-builder">
       <header className="form-builder-toolbar">
         <nav className="form-builder-tabs" aria-label="Form Builder">
           <button type="button" aria-pressed={view === 'form'} onClick={() => setView('form')}>Form</button>
+          <button type="button" aria-pressed={view === 'wizard'} onClick={() => setView('wizard')}>Wizard</button>
           <button type="button" aria-pressed={view === 'settings'} onClick={() => setView('settings')}>Settings</button>
         </nav>
         <div className="form-builder-toolbar-actions">
@@ -604,7 +762,7 @@ function FormWorkspace({ storageKeys, record }) {
         <FormShareDialog url={shareUrl} draft={draft} email={user?.email}
           onClose={() => setShareOpen(false)} />
       )}
-      {view === 'form' ? (
+      {(view === 'form' || view === 'wizard') && (
         <div className="form-builder-grid">
           <aside className="form-builder-panel form-builder-toolbox" aria-labelledby="form-builder-toolbox">
             <h2 id="form-builder-toolbox">Field toolbox</h2>
@@ -626,29 +784,37 @@ function FormWorkspace({ storageKeys, record }) {
                 </dl>
               </section>
             )}
-            <input aria-label="Form title" placeholder="Form title" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+            <input aria-label={view === 'wizard' ? 'Wizard title' : 'Form title'}
+              placeholder={view === 'wizard' ? 'Wizard title' : 'Form title'}
+              value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
             <div className="form-builder-drop-zone">
-              {fields.map((field, position) => (
-                <div className="form-builder-field" key={field.id} data-selected={field.id === selected}>
-                  <FieldInput field={field} />
-                  <button className="form-builder-field-select" type="button" aria-label={`Edit ${field.label.trim() || fieldLabel(field.type)} field`}
-                    aria-pressed={field.id === selected} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                    onClick={() => setSelected(field.id)} onKeyDown={(event) => {
-                      if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
-                        event.preventDefault();
-                        moveField(position, event.key === 'ArrowUp' ? -1 : 1);
-                      }
-                    }} />
-                  <button className="form-builder-field-remove" type="button" aria-label={`Remove ${field.label.trim() || fieldLabel(field.type)} field`}
-                    onClick={() => removeField(field.id)}>×</button>
-                </div>
-              ))}
+              {fields.map((field, position) => {
+                const label = field.label.trim() || fieldLabel(field.type);
+                const editField = () => setSelected(field.id);
+                const handleEditKeyDown = (event) => {
+                  if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+                    event.preventDefault();
+                    moveField(position, event.key === 'ArrowUp' ? -1 : 1);
+                  }
+                };
+                return (
+                  <div className="form-builder-field" key={field.id} data-selected={field.id === selected}>
+                    <FieldInput field={field} />
+                    <button className="form-builder-field-select" type="button" aria-label={`${view === 'wizard' ? 'Select' : 'Edit'} ${label} field`}
+                      aria-pressed={field.id === selected} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                      onClick={editField} onKeyDown={handleEditKeyDown} />
+                    <button className="form-builder-field-remove" type="button" aria-label={`Remove ${label} field`}
+                      onClick={() => removeField(field.id)}>×</button>
+                  </div>
+                );
+              })}
             </div>
           </section>
           <Properties field={fields[index]}
-            onChange={(changes) => setDraft({ ...draft, fields: fields.map((field) => field.id === selected ? { ...field, ...changes } : field) })} />
+            onChange={(changes) => updateField(selected, changes)} />
         </div>
-      ) : <FormSettings settings={submissionSettings} onChange={setSubmissionSettings} />}
+      )}
+      {view === 'settings' && <FormSettings settings={submissionSettings} onChange={setSubmissionSettings} />}
       {settingsNotice > 0 && createPortal(
         <div className="form-builder-status form-builder-active-notice" role="status">Form settings saved</div>,
         document.body,
@@ -720,7 +886,7 @@ export default function FormBuilderPage() {
   const result = request?.key === requestKey ? request : null;
   if (overview) {
     return <MasterLayout><FormBuilderOverview
-      forms={[...(result?.data?.forms ?? []), ...localForms]}
+      forms={[...(result?.data?.forms ?? []), ...localForms].filter(({ draft }) => !draft.savedFromWizard)}
       loading={!result} unavailable={Boolean(result?.error)} /></MasterLayout>;
   }
 
@@ -729,8 +895,18 @@ export default function FormBuilderPage() {
   const failure = result?.error && result.error.status !== 404 ? result.error.message : null;
   if (snapshot !== null || view !== null) {
     const draft = snapshot !== null ? parseDraft(snapshot) : record?.draft;
-    return <FormPreview key={snapshot ?? view} draft={draft} record={snapshot === null && !local ? record : undefined}
+    const preview = <FormPreview key={snapshot ?? view} draft={draft} record={snapshot === null && !local ? record : undefined}
+      onReviewed={(form) => setRequest({ key: requestKey, data: { form } })}
       message={loading ? 'Loading form…' : failure} />;
+    if (savedView && draft?.savedFromWizard === true) {
+      return (
+        <MasterLayout>
+          <ModulePageHeader title="View Wizard Form" backTo="/wizard" />
+          <div className="form-builder-wizard-view">{preview}</div>
+        </MasterLayout>
+      );
+    }
+    return preview;
   }
 
   return (

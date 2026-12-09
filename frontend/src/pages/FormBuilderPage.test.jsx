@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { AccessContext } from '../helper/AccessContext';
 import { api } from '../services/api';
 import FormBuilderPage from './FormBuilderPage';
+import WizardPage from './WizardPage';
 import { formViewChangeKey, saveForm } from './formBuilderStorage';
 
 jest.mock('@iconify/react', () => ({ Icon: () => null }));
@@ -23,6 +24,14 @@ beforeEach(() => {
   api.mockImplementation(async (path, options) => {
     if (path.endsWith('/share-email')) return { message: 'Form email sent.' };
     const id = Number(path.split('/')[2]);
+    if (path.endsWith('/field-review')) {
+      const { fieldId, fieldIds, decision } = JSON.parse(options.body);
+      const form = forms.get(id);
+      const fields = form.draft.fields.map((field) => fieldIds?.includes(field.id) || field.id === fieldId ? { ...field, wizardReview: decision } : field);
+      const updated = { ...form, draft: { ...form.draft, fields } };
+      forms.set(id, updated);
+      return { form: updated };
+    }
     if (path.endsWith('/submissions')) return { message: 'Your response was saved to the linked sheet.' };
     if (path.endsWith('/active')) {
       forms.get(id).draft.active = JSON.parse(options.body).active;
@@ -46,15 +55,111 @@ afterEach(() => {
   localStorage.removeItem(formViewChangeKey(2));
 });
 
-function openPage(path = '/form-builder') {
+function openPage(path = '/form-builder', Page = FormBuilderPage) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AccessContext.Provider value={{ id: 27, name: 'Test User', email: 'owner@example.test', modules: ['sheets'] }}>
-        <FormBuilderPage />
+        <Page />
       </AccessContext.Provider>
     </MemoryRouter>,
   );
 }
+
+test('lists forms saved from the Wizard tab only on the Wizard page', async () => {
+  await saveForm(null, { title: 'Regular form', description: '', active: true, fields: [] });
+  const builder = openPage('/form-builder?edit=new');
+  fireEvent.click(screen.getByRole('button', { name: 'Wizard' }));
+  fireEvent.change(screen.getByLabelText('Wizard title'), { target: { value: 'Wizard intake' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Email field' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Select Email field' }));
+  fireEvent.change(screen.getByLabelText('Label', { exact: true }), { target: { value: 'Contact email' } });
+  expect(screen.queryByRole('button', { name: 'Edit Contact email field' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Approve Contact email field' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reject Contact email field' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Export PDF' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Remove Contact email field' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Phone field' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Phone field' }));
+  expect(screen.queryByRole('button', { name: 'Select Phone field' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Checkbox field' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Form saved.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Wizard' })).toHaveAttribute('aria-pressed', 'true');
+  builder.unmount();
+
+  const wizard = openPage('/wizard', WizardPage);
+  const saved = within(screen.getByRole('region', { name: 'Saved wizard forms' }));
+  expect(await saved.findByRole('heading', { name: 'Wizard intake' })).toBeInTheDocument();
+  expect(saved.queryByRole('heading', { name: 'Regular form' })).not.toBeInTheDocument();
+  wizard.unmount();
+
+  const preview = openPage('/form-builder?view=2');
+  expect(await screen.findByRole('link', { name: 'Edit Contact email field' })).toHaveAttribute('href', '/form-builder?edit=2');
+  expect(within(preview.container.querySelector('.application-sidebar')).getByRole('link', { name: 'Form Builder' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Toggle Theme' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Approve Contact email field' })).toBeInTheDocument();
+  const progress = screen.getByRole('progressbar', { name: 'Form completion' });
+  expect(progress.closest('.form-builder-preview')).toBeNull();
+  expect(progress).toHaveAttribute('aria-valuenow', '0');
+  const contact = screen.getByRole('textbox', { name: 'Contact email' });
+  fireEvent.change(contact, { target: { value: 'contact@example.test' } });
+  expect(progress).toHaveAttribute('aria-valuenow', '50');
+  const print = jest.spyOn(window, 'print').mockImplementation(() => {
+    const paper = document.querySelector('.wizard-form-print');
+    expect(paper).toHaveTextContent('Wizard intake');
+    expect(paper).toHaveTextContent('contact@example.test');
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }));
+  expect(print).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new Event('afterprint'));
+  expect(document.querySelector('.wizard-form-print')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Option 1' }));
+  expect(progress).toHaveAttribute('aria-valuenow', '100');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Option 2' }));
+  fireEvent.change(contact, { target: { value: '' } });
+  expect(progress).toHaveAttribute('aria-valuenow', '50');
+  fireEvent.click(screen.getByRole('button', { name: 'Reject Contact email field' }));
+  expect(await screen.findByText('Field rejected.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reject Contact email field' })).toHaveAttribute('aria-pressed', 'true');
+  const bulkActions = screen.getByRole('group', { name: 'Wizard form actions' });
+  expect(bulkActions.closest('.form-builder-preview')).toBeNull();
+  const selectAll = within(bulkActions).getByRole('checkbox', { name: 'Select / Deselect All' });
+  expect(selectAll).not.toBeChecked();
+  expect(within(bulkActions).getByRole('button', { name: 'Bulk Approve' })).toBeDisabled();
+  fireEvent.click(selectAll);
+  fireEvent.click(within(bulkActions).getByRole('button', { name: 'Bulk Approve' }));
+  expect(await screen.findByText('All fields approved.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Approve Contact email field' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Approve Checkbox field' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Bulk Reject' }));
+  expect(await screen.findByText('All fields rejected.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reject Contact email field' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Reject Checkbox field' })).toHaveAttribute('aria-pressed', 'true');
+  expect(selectAll).toBeChecked();
+  fireEvent.click(selectAll);
+  expect(selectAll).not.toBeChecked();
+  expect(within(bulkActions).getByRole('button', { name: 'Bulk Approve' })).toBeDisabled();
+  const contactSelection = screen.getByRole('checkbox', { name: 'Select Contact email field for bulk review' });
+  const checkboxSelection = screen.getByRole('checkbox', { name: 'Select Checkbox field for bulk review' });
+  expect(contactSelection).not.toBeChecked();
+  fireEvent.click(contactSelection);
+  expect(selectAll).toBePartiallyChecked();
+  fireEvent.click(within(bulkActions).getByRole('button', { name: 'Bulk Approve' }));
+  expect(await screen.findByText('Selected fields approved.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Approve Contact email field' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Reject Checkbox field' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(selectAll);
+  expect(selectAll).toBeChecked();
+  expect(contactSelection).toBeChecked();
+  expect(checkboxSelection).toBeChecked();
+  fireEvent.click(screen.getByRole('link', { name: 'Edit Contact email field' }));
+  expect(await screen.findByDisplayValue('Contact email')).toBeInTheDocument();
+  preview.unmount();
+
+  openPage();
+  expect(await screen.findByRole('heading', { name: 'Regular form' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Wizard intake' })).not.toBeInTheDocument();
+});
 
 test('saves the edited form and opens the database-backed form in a standalone tab', async () => {
   const storageKey = formsKey;
