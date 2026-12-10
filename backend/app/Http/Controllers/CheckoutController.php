@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\CheckoutQuote;
 use App\Services\RoleAccess;
 use App\Services\SubscriptionPlans;
+use App\Services\SubscriptionRenewals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,12 +23,13 @@ class CheckoutController extends Controller
             ->where('status', 'pending')->whereNull('checkout_request_id')->orderBy('id')
             ->pluck('source_item')->map(fn (string $item): array => json_decode($item, true, flags: JSON_THROW_ON_ERROR))
             ->unique(fn (array $item): string => $item['kind'].':'.$item['filename'])->values()->all();
- 
+
         return response()->json(['items' => $items])->header('Cache-Control', 'private, no-store');
     }
 
     public function draft(CheckoutQuoteRequest $request, SubscriptionPlans $plans): JsonResponse
     {
+        abort_if($request->validated('renewal'), 422, 'Renewals are saved through checkout.');
         $plans->draft($request->user()->id, $request->validated('items'));
 
         return response()->json(['message' => 'Cart saved to pending plans.'])->header('Cache-Control', 'private, no-store');
@@ -58,6 +60,16 @@ class CheckoutController extends Controller
     public function quote(CheckoutQuoteRequest $request, CheckoutQuote $quotes): JsonResponse
     {
         $data = $request->validated();
+        if (isset($data['renewal'])) {
+            $renewals = app(SubscriptionRenewals::class);
+            $subscription = $renewals->subscription($request->user(), $data['renewal']['subscription_id']);
+            $pending = $renewals->pending($subscription->id);
+            $result = $pending
+                ? $renewals->savedCart($subscription, $pending)
+                : $renewals->quote($subscription, $data['renewal'], $data['promo_code'] ?? null);
+
+            return response()->json($result)->header('Cache-Control', 'private, no-store');
+        }
 
         return response()->json(['quote' => $quotes->calculate($data['items'], $data['promo_code'] ?? null)])
             ->header('Cache-Control', 'private, no-store');
@@ -71,10 +83,12 @@ class CheckoutController extends Controller
         if ($customerId !== null) {
             abort_unless($access->allows($actor, 'marketplace') && $access->allows($actor, 'users'), 403);
         }
-        $ownerId = $customerId ?? $actor->id;
+        $renewal = $data['renewal'] ?? null;
+        $renewals = app(SubscriptionRenewals::class);
+        $ownerId = $renewal ? $renewals->subscription($actor, $renewal['subscription_id'])->user_id : ($customerId ?? $actor->id);
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         $created = false;
-        $record = DB::transaction(function () use ($data, $hash, $quotes, $access, $customerId, $ownerId, &$created): object {
+        $record = DB::transaction(function () use ($data, $hash, $quotes, $access, $customerId, $ownerId, $actor, $renewal, $renewals, &$created): object {
             $owner = User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
             $existing = DB::table('checkout_requests')->where('user_id', $ownerId)
                 ->where('request_key', $data['request_key'])->first();
@@ -83,7 +97,22 @@ class CheckoutController extends Controller
 
                 return $existing;
             }
-            $quote = $quotes->calculate($data['items'], $data['promo_code'] ?? null);
+            $subscription = $renewal ? $renewals->subscription($actor, $renewal['subscription_id'], true) : null;
+            if ($subscription) {
+                abort_unless(hash_equals($renewals->version($subscription), $data['renewal_version']), 409, 'The subscription changed. Reload Cart for a new renewal quote.');
+                $pending = $renewals->pending($subscription->id);
+                if ($pending) {
+                    $term = json_decode($pending->items, true, flags: JSON_THROW_ON_ERROR)[0]['duration'];
+                    abort_unless((int) $term['value'] === (int) $renewal['value'] && $term['unit'] === $renewal['unit'], 409, 'Reload Cart to finish the previously saved renewal.');
+                    $renewals->apply($subscription, $pending);
+                    DB::table('checkout_requests')->where('id', $pending->id)->update(['request_key' => $data['request_key'], 'request_hash' => $hash]);
+
+                    return DB::table('checkout_requests')->find($pending->id);
+                }
+            }
+            $quote = $subscription
+                ? $renewals->quote($subscription, $renewal, $data['promo_code'] ?? null)['quote']
+                : $quotes->calculate($data['items'], $data['promo_code'] ?? null);
             $id = DB::table('checkout_requests')->insertGetId([
                 'reference' => (string) Str::uuid(), 'user_id' => $ownerId,
                 'request_key' => $data['request_key'], 'request_hash' => $hash,
@@ -92,10 +121,19 @@ class CheckoutController extends Controller
                 'promotion_id' => $quote['promotion_id'], 'promo_code' => $quote['promo_code'],
                 'currency' => $quote['currency'], 'subtotal' => $quote['subtotal'], 'discount' => $quote['discount'],
                 'tax' => $quote['tax'], 'total' => $quote['total'], 'items' => json_encode($quote['items'], JSON_THROW_ON_ERROR),
+                ...($subscription ? ['renewal_subscription_id' => $subscription->id] : []),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             $checkout = DB::table('checkout_requests')->find($id);
-            app(SubscriptionPlans::class)->save($checkout, $data['items'], $data['resume_subscription_id'] ?? null);
+            if ($subscription) {
+                $invoice = $renewals->invoice($checkout, $actor->id);
+                DB::table('checkout_requests')->where('id', $id)->update(['renewal_invoice_id' => $invoice->id]);
+                $renewals->apply($subscription, $checkout);
+                $renewals->completePayment($checkout, $invoice);
+                $checkout = DB::table('checkout_requests')->find($id);
+            } else {
+                app(SubscriptionPlans::class)->save($checkout, $data['items'], $data['resume_subscription_id'] ?? null);
+            }
             if ($customerId !== null) {
                 $purchasedItems = collect($quote['items'])->where('is_addon', false)->groupBy('kind');
                 $categoryIds = [];
@@ -112,9 +150,12 @@ class CheckoutController extends Controller
 
         $request->attributes->set('activity_entity_id', $record->id);
 
-        return response()->json(['message' => 'Billing details saved. No payment has been taken.',
-            'checkout' => ['reference' => $record->reference, 'status' => $record->status,
-                'payment_method' => $record->payment_method, 'total' => number_format((float) $record->total, 2, '.', ''), 'currency' => $record->currency]], $created ? 201 : 200)
+        $result = $renewal
+            ? $renewals->savedCart($renewals->subscription($actor, $renewal['subscription_id']), $record)
+            : ['checkout' => ['reference' => $record->reference, 'status' => $record->status, 'payment_method' => $record->payment_method,
+                'total' => number_format((float) $record->total, 2, '.', ''), 'currency' => $record->currency]];
+
+        return response()->json(['message' => 'Billing details saved. No payment has been taken.', ...$result], $created ? 201 : 200)
             ->header('Cache-Control', 'private, no-store');
     }
 }

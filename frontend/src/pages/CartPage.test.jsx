@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import CartPage from './CartPage';
 import { api, mockRequests } from '../services/api';
+import { readCart, saveCart } from '../helper/shoppingCart';
 jest.mock('../masterLayout/MasterLayout', () => function LayoutStub({ children }) { return <div data-testid="shared-layout">{children}</div>; });
 jest.mock('@iconify/react', () => ({ Icon: () => null }));
 jest.mock('../services/api', () => {
@@ -14,6 +15,33 @@ jest.mock('../services/api', () => {
 jest.mock('uuid', () => ({ v4: () => '11111111-1111-4111-8111-111111111111' }));
 beforeEach(() => { api.mockImplementation((path, ...args) => path === '/currencies/active' ? Promise.resolve({ currency: { code: 'USD', symbol: '$' } }) : mockRequests(path, ...args)); });
 afterEach(() => { cleanup(); jest.clearAllMocks(); localStorage.clear(); });
+test('saves a renewal for the selected subscription without changing the regular cart', async () => {
+  const regularItem = { kind: 'packages', filename: 'regular-item', selected: 0 };
+  saveCart([regularItem]);
+  const billing = { name: 'Customer', email: 'customer@example.com', phone: '9876543210', address: 'Main Street', city: 'Chennai', postal_code: '600001', country: 'India' };
+  const term = { value: 2, unit: 'year' };
+  const data = {
+    quote: { currency: 'INR', total: '1000.00', items: [{ kind: 'packages', key: 'packages:hosting', duration: term, base_amount: '1000.00', tax_amount: '0.00', total: '1000.00' }] },
+    renewal: { name: 'Hosting', billing, payment_method: 'Bank Transfer', term, version: 'renewal-version', expires_at: '2028-12-31' },
+  };
+  mockRequests.mockImplementation(async (path) => {
+    if (path === '/checkout/bank-details') return { bank_details: null };
+    if (path === '/checkout/quote') return data;
+    if (path === '/checkout') return { ...data, checkout: { reference: 'RENEWAL-1', total: '1000.00', payment_method: 'Bank Transfer', status: 'unpaid', renewal_applied: true } };
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  render(<MemoryRouter initialEntries={['/cart?renewal=7&value=2&unit=year']}><CartPage /></MemoryRouter>);
+  await screen.findByRole('heading', { name: 'Hosting' });
+  expect(screen.getByText('2028-12-31')).toBeInTheDocument();
+  expect(screen.getByLabelText('Email')).toHaveValue(billing.email);
+  fireEvent.click(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' }));
+  expect(await screen.findByText(/Subscription renewed/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Record Payment' })).not.toBeInTheDocument();
+  const [, options] = mockRequests.mock.calls.find(([path]) => path === '/checkout');
+  expect(JSON.parse(options.body)).toMatchObject({ renewal: { subscription_id: 7, ...term }, renewal_version: 'renewal-version', billing });
+  expect(mockRequests.mock.calls.map(([path]) => path)).not.toContain('/checkout/draft');
+  expect(readCart()).toEqual([regularItem]);
+});
 test('loads selected term, updates totals and removes the item', async () => {
   mockRequests.mockResolvedValue({ package: { name: 'Starter Hosting', durations: [
     { value: 1, unit: 'month', price: '549', preview_price: '599' },

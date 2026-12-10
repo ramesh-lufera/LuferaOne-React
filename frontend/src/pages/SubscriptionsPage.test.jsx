@@ -2,7 +2,7 @@
 /* eslint-disable react/prop-types */
 import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import SubscriptionsPage from './SubscriptionsPage';
 import { api } from '../services/api';
 
@@ -17,6 +17,11 @@ const pending = { id: 1, name: 'Hosting', business_name: 'Example Business', che
 const details = { ...pending, components: [{ name: 'Hosting', total: '100.00', is_addon: false }], billing: { name: 'Customer', email: 'customer@example.com' }, payment_method: 'Bank Transfer', payment_status: 'unpaid' };
 const page = (data = []) => ({ data, total: data.length, last_page: 1, from: data.length ? 1 : null, to: data.length || null });
 const show = () => render(<MemoryRouter initialEntries={['/subscriptions']}><SubscriptionsPage /></MemoryRouter>);
+
+function CartDestination() {
+  const location = useLocation();
+  return <p>{location.pathname}{location.search}</p>;
+}
 
 test('renders three tables, saved pending plans and a working continue link', async () => {
   mockApi((path) => Promise.resolve(page(path.includes('status=pending') ? [pending] : [])));
@@ -139,10 +144,25 @@ test('pending action menu focuses without scrolling and returns focus on Escape'
   } finally { focus.mockRestore(); }
 });
 
-test('active plan action opens the summary with an enabled upgrade button', async () => {
-  const active = { ...details, status: 'active', stored_status: 'active', expires_at: '2026-12-30T10:00:00+00:00', can_resume: false };
+test('active plan summary opens and dismisses the renewal preview', async () => {
+  const active = {
+    ...details, status: 'active', stored_status: 'active', expires_at: '2026-12-30T10:00:00+00:00',
+    can_resume: false, currency: 'INR', total: '125.00', preview_price: '120.00',
+    renewal_durations: [
+      { value: 1, unit: 'year', price: '1000.00', preview_price: null, total: '1180.00', expires_at: '2027-12-30' },
+      { value: 1, unit: 'month', price: '100.00', preview_price: '120.00', total: '125.00', expires_at: '2027-01-30' },
+      { value: 2, unit: 'year', price: '2000.00', preview_price: '2400.00', total: '2360.00', expires_at: '2028-12-30' },
+    ],
+    components: [
+      { ...details.components[0], subtotal: '100.00', discount: '0.00' },
+      { name: 'Priority Support', total: '25.00', is_addon: true },
+    ],
+  };
   mockApi((path) => Promise.resolve(path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
-  show();
+  render(<MemoryRouter initialEntries={['/subscriptions']}><Routes>
+    <Route path="/subscriptions" element={<SubscriptionsPage />} />
+    <Route path="/cart" element={<CartDestination />} />
+  </Routes></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
   const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
   await within(dialog).findByRole('heading', { name: 'Payment Received' });
@@ -150,12 +170,49 @@ test('active plan action opens the summary with an enabled upgrade button', asyn
   expect(within(dialog).getByText('2026-12-30')).toBeInTheDocument();
   expect(within(dialog).getByText('1 Month')).toBeInTheDocument();
   expect(within(dialog).getByRole('heading', { name: 'ADD-ONS' })).toBeInTheDocument();
-  expect(within(dialog).getByText('No add-ons selected')).toBeInTheDocument();
+  expect(within(dialog).getByText('Priority Support')).toBeInTheDocument();
   expect(within(dialog).getByText('No payments found.')).toBeInTheDocument();
   expect(within(dialog).getByRole('heading', { name: 'Order Approvals Management' })).toBeInTheDocument();
-  expect(within(dialog).getByRole('button', { name: 'Renew', exact: true })).toBeDisabled();
   expect(within(dialog).getByRole('button', { name: 'Upgrade', exact: true })).toBeEnabled();
   expect(within(dialog).getByRole('button', { name: 'View More' })).toBeEnabled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Renew', exact: true }));
+  const renewal = await screen.findByRole('dialog', { name: 'Renew your Business WordPress' });
+  const renewalPeriod = within(renewal).getByRole('button', { name: 'Renewal period' });
+  expect(renewalPeriod).toHaveTextContent('1 Month');
+  expect(within(renewal).getByText('2027-01-30')).toBeInTheDocument();
+  expect(within(renewal).getByText('₹120.00 /1 Month')).toBeInTheDocument();
+  expect(within(renewal).getByText('₹100.00 /1 Month')).toBeInTheDocument();
+  expect(within(renewal).getAllByText('₹125.00')).toHaveLength(2);
+  fireEvent.click(renewalPeriod);
+  expect(within(renewal).getByRole('button', { name: '1 Year' })).toBeVisible();
+  expect(within(renewal).getByRole('button', { name: '1 Month' })).toBeVisible();
+  fireEvent.click(within(renewal).getByRole('button', { name: '2 Years' }));
+  expect(renewalPeriod).toHaveTextContent('2 Years');
+  expect(within(renewal).getByText('2028-12-30')).toBeInTheDocument();
+  expect(within(renewal).getByText('Daily Backup')).toBeInTheDocument();
+  expect(within(renewal).getByText('Free')).toBeInTheDocument();
+  expect(within(renewal).getByText('₹2,400.00 /2 Years')).toBeInTheDocument();
+  expect(within(renewal).getByText('save 7%')).toBeInTheDocument();
+  expect(within(renewal).getByText('₹2,000.00 /2 Years')).toBeInTheDocument();
+  expect(within(renewal).getAllByText('₹2,360.00')).toHaveLength(2);
+  const paymentMethod = within(renewal).getByRole('button', { name: 'Payment method' });
+  expect(paymentMethod).toHaveTextContent('Visa ending 1234');
+  fireEvent.click(paymentMethod);
+  expect(within(renewal).getByRole('button', { name: 'Visa ending 1234' })).toBeVisible();
+  expect(within(renewal).getByRole('button', { name: 'Choose a different payment method' })).toBeVisible();
+  fireEvent.click(within(renewal).getByRole('button', { name: 'MasterCard ending 5678' }));
+  expect(paymentMethod).toHaveTextContent('MasterCard ending 5678');
+  expect(paymentMethod).toHaveAttribute('aria-expanded', 'false');
+  expect(within(renewal).getByRole('button', { name: 'Complete Payment' })).toBeInTheDocument();
+  fireEvent.click(within(renewal).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(renewal).not.toBeInTheDocument());
+  expect(screen.getByRole('dialog', { name: 'Subscription details' })).toBe(dialog);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Renew', exact: true }));
+  const reopened = await screen.findByRole('dialog', { name: 'Renew your Business WordPress' });
+  fireEvent.click(within(reopened).getByRole('button', { name: 'Renewal period' }));
+  fireEvent.click(within(reopened).getByRole('button', { name: '2 Years' }));
+  fireEvent.click(within(reopened).getByRole('button', { name: 'Complete Payment' }));
+  expect(await screen.findByText('/cart?renewal=1&value=2&unit=year')).toBeInTheDocument();
 });
 
 test('record payment loads the real invoice and saves a receipt in the payment list', async () => {

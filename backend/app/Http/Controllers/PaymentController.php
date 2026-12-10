@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\RoleAccess;
+use App\Services\SubscriptionRenewals;
 use App\Services\SubscriptionUpgrades;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -86,10 +87,16 @@ class PaymentController extends Controller
         ]);
         $created = false;
         $payment = DB::transaction(function () use ($request, $data, $invoiceAccess, $subscriptionAccess, &$created): object {
-            $subscription = DB::table('subscriptions')->where('invoice_id', $data['invoice_id'])->lockForUpdate()->first();
+            $renewal = DB::table('checkout_requests')->where('renewal_invoice_id', $data['invoice_id'])->first();
+            $subscriptions = DB::table('subscriptions');
+            $subscription = ($renewal ? $subscriptions->where('id', $renewal->renewal_subscription_id) : $subscriptions->where('invoice_id', $data['invoice_id']))->lockForUpdate()->first();
+            if ($renewal) {
+                $renewal = DB::table('checkout_requests')->where('id', $renewal->id)->lockForUpdate()->firstOrFail();
+            }
             $invoice = DB::table('invoices')->where('id', $data['invoice_id'])->lockForUpdate()->first();
             abort_unless($invoice, 404);
             abort_unless($invoiceAccess || ($subscription && ($subscriptionAccess || (int) $subscription->user_id === $request->user()->id)), 403);
+            abort_if($renewal && ! $renewal->renewal_applied_at && $subscription?->status !== 'active', 422, 'This subscription is no longer eligible for renewal.');
             if ($subscription && DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->exists()) {
                 abort_if($subscription->status === 'cancelled' || $subscription->approval_status === 'rejected', 422, 'This upgrade was cancelled or rejected. Start a new upgrade before recording payment.');
             }
@@ -100,7 +107,7 @@ class PaymentController extends Controller
             if ($existing) {
                 abort_unless((int) $existing->recorded_by === $request->user()->id && hash_equals($existing->request_hash, $hash), 409, 'This payment reference was already used for different details.');
 
-                if ($subscription) {
+                if ($subscription && ! $renewal) {
                     app(SubscriptionUpgrades::class)->completePayment($subscription->id, $request->user()->id);
                 }
 
@@ -115,19 +122,24 @@ class PaymentController extends Controller
                 'paid_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
             $created = true;
-            if ($subscription) {
+            if ($renewal && $subscription) {
+                app(SubscriptionRenewals::class)->completePayment($renewal, $invoice);
+            } elseif ($subscription) {
                 app(SubscriptionUpgrades::class)->completePayment($subscription->id, $request->user()->id);
             }
 
             return DB::table('payments')->find($id);
         }, 3);
 
-        $subscription = $payment->subscription_id && DB::table('subscription_upgrades')->where('to_subscription_id', $payment->subscription_id)->exists()
-            ? DB::table('subscriptions')->find($payment->subscription_id) : null;
+        $renewal = DB::table('checkout_requests')->where('renewal_invoice_id', $payment->invoice_id)->first();
+        $completed = $renewal ? (bool) $renewal->renewal_applied_at
+            : DB::table('subscription_upgrades')->where('to_subscription_id', $payment->subscription_id)->exists();
+        $subscription = $payment->subscription_id && $completed ? DB::table('subscriptions')->find($payment->subscription_id) : null;
 
         return response()->json(['message' => 'Payment recorded successfully.', 'subscription' => $subscription ? [
             'id' => $subscription->id, 'status' => $subscription->status, 'stored_status' => $subscription->status,
             'approval_status' => $subscription->approval_status,
+            'duration_value' => $subscription->duration_value, 'duration_unit' => $subscription->duration_unit,
             'status_label' => $subscription->approval_status === 'approved' && $subscription->status === 'active' ? 'Approved' : ucfirst($subscription->status),
             'starts_at' => $subscription->starts_at ? CarbonImmutable::parse($subscription->starts_at, 'UTC')->toIso8601String() : null,
             'expires_at' => $subscription->expires_at ? CarbonImmutable::parse($subscription->expires_at, 'UTC')->toIso8601String() : null,
