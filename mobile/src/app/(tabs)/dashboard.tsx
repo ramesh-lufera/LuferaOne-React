@@ -1,9 +1,11 @@
-﻿import { Image } from 'expo-image';
+import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useCurrentUser } from '@/hooks/use-current-user';
 
 const teal = '#009fa5';
 const ink = '#14222c';
@@ -37,6 +39,7 @@ const renewalIcon: IconName = { ios: 'doc.text.fill', android: 'description', we
 
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
+  const { user, initials } = useCurrentUser();
 
   return (
     <View style={styles.screen}>
@@ -49,7 +52,11 @@ export default function DashboardScreen() {
         </Link>
         <View style={styles.headerRight}>
           <SymbolView name={bellIcon} size={23} tintColor="#e4fcfb" />
-          <View style={styles.avatar}><Text style={styles.avatarText}>AB</Text></View>
+          <Link href="/profile" asChild>
+            <Pressable accessibilityRole="button" accessibilityLabel="Open my profile" hitSlop={8} style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </Pressable>
+          </Link>
         </View>
         <Image source={headerWave} style={styles.wave} contentFit="fill" accessible={false} />
       </View>
@@ -59,7 +66,7 @@ export default function DashboardScreen() {
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={[styles.content, { paddingLeft: insets.left + 18, paddingRight: insets.right + 18 }]}>
         <View style={styles.greeting}>
-          <Text accessibilityRole="header" style={styles.title}>Hello, Avinash 👋</Text>
+          <Text accessibilityRole="header" style={styles.title}>Hello{user?.name ? `, ${user.name.trim().split(/\s+/)[0]}` : ''} 👋</Text>
           <Text style={styles.subtitle}>Here's your business at a glance</Text>
         </View>
 
@@ -108,8 +115,8 @@ export default function DashboardScreen() {
             </>
           );
 
-          return label === 'More' ? (
-            <Link key={label} href="/explore" asChild>
+          return label === 'More' || label === 'Subscriptions' ? (
+            <Link key={label} href={label === 'Subscriptions' ? '/subscriptions' : '/profile'} asChild>
               <Pressable style={styles.navItem}>{item}</Pressable>
             </Link>
           ) : (
