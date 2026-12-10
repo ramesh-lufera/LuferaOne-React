@@ -108,6 +108,11 @@ class CheckoutQuote
             'price_cents' => (int) round((float) $term['price'] * 100), 'tax' => $tax ? (array) $tax : null, 'eligible' => $eligible];
     }
 
+    public function taxInclusivePrice(string|float $price, ?array $tax): string
+    {
+        return $this->money($this->amounts((int) round((float) $price * 100), $tax)['total']);
+    }
+
     private function amounts(int $price, ?array $tax): array
     {
         $rate = (int) round((float) ($tax['rate'] ?? 0) * 100);

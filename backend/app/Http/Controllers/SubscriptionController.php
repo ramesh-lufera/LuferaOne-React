@@ -6,6 +6,7 @@ use App\Http\Requests\SaveCheckoutRequest;
 use App\Services\CheckoutQuote;
 use App\Services\RoleAccess;
 use App\Services\SubscriptionInvoicing;
+use App\Services\SubscriptionPlans;
 use App\Services\SubscriptionUpgrades;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -53,14 +54,53 @@ class SubscriptionController extends Controller
             'can_manage' => $this->manages($request), 'can_resume' => $record->user_id === $request->user()->id && ! $record->checkout_request_id && $record->status === 'pending'];
         if ($details) {
             $checkout = DB::table('checkout_requests')->find($record->checkout_request_id);
+            $data['management_settings'] = json_decode($record->management_settings ?? '{}', true, flags: JSON_THROW_ON_ERROR);
             $data['payments'] = DB::table('payments')->where('subscription_id', $record->id)->orderByDesc('paid_at')->orderByDesc('id')->get()->map(fn (object $payment): array => ['id' => $payment->id, 'date' => CarbonImmutable::parse($payment->paid_at, 'UTC')->toIso8601String(), 'amount' => number_format($payment->amount_cents / 100, 2, '.', ''), 'payment_method' => $payment->payment_method, 'remarks' => $payment->remarks])->all();
             $data['upgrade'] = app(SubscriptionUpgrades::class)->orderSummary($record);
+            $terms = $this->renewalTerms($record);
+            $price = str_starts_with($record->item_key, 'products:')
+                ? ($terms[0]['preview_price'] ?? null)
+                : (collect($terms)->first(fn (array $term): bool => (int) $term['value'] === (int) $record->duration_value && $term['unit'] === $record->duration_unit)['preview_price'] ?? null);
+            $data['preview_price'] = is_numeric($price) ? number_format((float) $price, 2, '.', '') : null;
+            $start = CarbonImmutable::now('UTC');
+            if ($record->expires_at) {
+                $start = $start->max(CarbonImmutable::parse($record->expires_at, 'UTC'));
+            }
+            $data['renewal_durations'] = array_values(array_map(fn (array $term): array => [
+                'value' => (int) $term['value'], 'unit' => $term['unit'],
+                'price' => $term['price'], 'preview_price' => $term['preview_price'] ?? null,
+                'total' => app(CheckoutQuote::class)->taxInclusivePrice($term['price'], $term['tax']),
+                'expires_at' => app(SubscriptionPlans::class)->expiration($start, (int) $term['value'], $term['unit'])->toDateString(),
+            ], $terms));
             $data += ['components' => json_decode($record->components, true, flags: JSON_THROW_ON_ERROR),
                 'billing' => json_decode($checkout->billing ?? '{}', true, flags: JSON_THROW_ON_ERROR),
                 'payment_method' => $checkout->payment_method ?? 'Bank Transfer', 'payment_status' => $checkout->status ?? 'not_submitted', 'promo_code' => $checkout->promo_code ?? null];
         }
 
         return $data;
+    }
+
+    private function renewalTerms(object $record): array
+    {
+        [$kind, $slug] = array_pad(explode(':', $record->item_key, 2), 2, null);
+        if (! $slug) {
+            return [];
+        }
+
+        if (! in_array($kind, ['packages', 'products'], true)) {
+            return [];
+        }
+
+        $plan = DB::table($kind)->where('page_slug', $slug)->first();
+        if (! $plan) {
+            return [];
+        }
+        $tax = $plan->tax_id ? DB::table('taxes')->select('rate', 'type')->find($plan->tax_id) : null;
+        $terms = $kind === 'packages'
+            ? json_decode($plan->durations, true, flags: JSON_THROW_ON_ERROR)
+            : [['value' => $plan->duration_value, 'unit' => $plan->duration_unit, 'price' => $plan->price, 'preview_price' => $plan->preview_price]];
+
+        return array_map(fn (array $term): array => $term + ['tax' => $tax ? (array) $tax : null], $terms);
     }
 
     public function index(Request $request): JsonResponse
@@ -144,6 +184,27 @@ class SubscriptionController extends Controller
         ]);
 
         return response()->json(['message' => 'Your support request has been saved.', 'reference' => 'SUP-'.str_pad((string) $id, 6, '0', STR_PAD_LEFT)], 201)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function updateManagementSettings(Request $request, int $subscription): JsonResponse
+    {
+        $record = $this->records($request)->where('id', $subscription)->first();
+        abort_unless($record, 404);
+        $data = $request->validate([
+            'subscription_status' => ['present', 'nullable', 'string', 'max:100'],
+            'active_plan' => ['present', 'nullable', 'string', 'max:255'],
+            'renewal_date' => ['present', 'nullable', 'date_format:Y-m-d'],
+            'pricing_widget_status' => ['present', 'nullable', 'string', 'max:100'],
+            'website_integration' => ['present', 'nullable', 'string', 'max:2000'],
+        ]);
+        DB::table('subscriptions')->where('id', $record->id)->update([
+            'management_settings' => json_encode($data, JSON_THROW_ON_ERROR), 'updated_at' => now(),
+        ]);
+
+        return response()->json([
+            'message' => 'Management settings updated successfully.',
+            'subscription' => $this->serialize($request, DB::table('subscriptions')->find($record->id), true),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request, int $subscription): JsonResponse

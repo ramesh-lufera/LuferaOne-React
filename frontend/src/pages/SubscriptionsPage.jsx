@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Modal, Overlay, Popover } from 'react-bootstrap';
+import { Dropdown, Modal, Overlay, Popover } from 'react-bootstrap';
 import MasterLayout from '../masterLayout/MasterLayout';
 import ModulePageHeader from '../components/ModulePageHeader';
 import ModuleTable, { ModuleTableToolbar, ModuleTablePagination } from '../components/ModuleTable';
@@ -15,6 +15,7 @@ import './SubscriptionsPage.css';
 
 const date = (value) => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(value)) : '—';
 const duration = (record) => `${record.duration_value} ${record.duration_unit}${Number(record.duration_value) === 1 ? '' : 's'}`;
+const planPeriod = (record) => duration(record).replace(/\b[a-z]/, (letter) => letter.toUpperCase());
 
 function PendingActions({ record, onCancel, onApprove, onSupport }) {
   const [open, setOpen] = useState(false);
@@ -34,10 +35,94 @@ function PendingActions({ record, onCancel, onApprove, onSupport }) {
   </>;
 }
 
-function ActivePlanSummary({ money, detail, onViewMore, onRecordPayment, onInvoice, invoiceBusy, onReview, reviewBusy, onUpgrade }) {
+const renewalPaymentMethods = [
+  { label: 'Visa ending 1234', icon: '💳' },
+  { label: 'MasterCard ending 5678', icon: '💳' },
+  { label: 'Choose a different payment method' },
+];
+
+function RenewalSelect({ id, label, options, selection, onChange }) {
+  const [localSelection, setLocalSelection] = useState(options[0]);
+  const selected = selection ?? localSelection;
+  const optionContent = (option) => <span className="subscription-renewal-select-value">
+    {option.icon && <span aria-hidden="true">{option.icon}</span>}
+    {option.label}
+  </span>;
+
+  return <Dropdown className="subscription-renewal-select">
+    <Dropdown.Toggle id={id} aria-label={label} variant="light" data-theme-exempt>
+      {optionContent(selected)}
+    </Dropdown.Toggle>
+    <Dropdown.Menu>
+      {options.map((option) => <Dropdown.Item key={option.label} as="button" type="button" data-theme-exempt onClick={() => (onChange ?? setLocalSelection)(option)}>
+        {optionContent(option)}
+      </Dropdown.Item>)}
+    </Dropdown.Menu>
+  </Dropdown>;
+}
+
+function RenewalPreview({ detail, money, show, onHide, onCheckout }) {
+  const [couponOpen, setCouponOpen] = useState(false);
+  const [selectedPeriod, setSelectedPeriod] = useState(null);
+  const period = planPeriod(detail);
+  const durationOptions = (detail.renewal_durations || []).map((term) => ({
+    ...term,
+    label: planPeriod({ duration_value: term.value, duration_unit: term.unit }),
+  }));
+  const periodOptions = durationOptions.filter((term, index) => durationOptions.findIndex((option) => option.label === term.label) === index);
+  const savedPlan = detail.components?.find((part) => !part.is_addon);
+  const savedPeriod = { label: period, price: savedPlan?.total ?? detail.total, total: detail.total, preview_price: detail.preview_price, expires_at: detail.expires_at };
+  const options = periodOptions.length ? periodOptions : [savedPeriod];
+  const selection = options.find((option) => option.label === selectedPeriod)
+    ?? options.find((option) => option.label === period) ?? options[0];
+  const expiration = selection.expires_at?.slice(0, 10);
+  const formatMoney = detail.currency
+    ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: detail.currency }).format
+    : money;
+
+  return <Modal show={show} onHide={onHide} onExited={() => { setCouponOpen(false); setSelectedPeriod(null); }} centered scrollable className="subscription-renewal-modal" dialogClassName="subscription-renewal-dialog" backdropClassName="subscription-renewal-backdrop" aria-labelledby="subscription-renewal-title" aria-describedby="subscription-renewal-description">
+    <Modal.Body>
+      <h2 id="subscription-renewal-title">Renew your Business WordPress</h2>
+      <p id="subscription-renewal-description">Review the details and proceed to checkout</p>
+      <div className="subscription-renewal-box subscription-renewal-term">
+        <RenewalSelect id="subscription-renewal-period" label="Renewal period" options={options} selection={selection} onChange={(option) => setSelectedPeriod(option.label)} />
+        <span className="subscription-renewal-saving">save 7%</span>
+        <div className="subscription-renewal-price">
+          {selection.preview_price != null && <s>{formatMoney(selection.preview_price)} /{selection.label}</s>}
+          <strong>{formatMoney(selection.price)} /{selection.label}</strong>
+        </div>
+      </div>
+      <div className="subscription-renewal-box subscription-renewal-single-addon">
+        <strong className="subscription-renewal-addon-heading">Add-on services</strong>
+        <span className="subscription-renewal-addon-name">Daily Backup</span>
+        <strong className="subscription-renewal-free">Free</strong>
+      </div>
+      <div className="subscription-renewal-payment-label">Payment method</div>
+      <RenewalSelect id="subscription-renewal-payment" label="Payment method" options={renewalPaymentMethods} />
+      <div className="subscription-renewal-row subscription-renewal-line">
+        <strong>Expiration date</strong>{expiration ? <time dateTime={expiration}>{expiration}</time> : <span>—</span>}
+      </div>
+      <div className="subscription-renewal-line">
+        <div className="subscription-renewal-row">
+          <div className="subscription-renewal-subtotal-label"><strong>Subtotal</strong><button type="button" className="subscription-renewal-coupon" aria-expanded={couponOpen} aria-controls={couponOpen ? 'subscription-renewal-coupon' : undefined} onClick={() => setCouponOpen(!couponOpen)}>Add coupon code</button></div>
+          <strong>{formatMoney(selection.total)}</strong>
+        </div>
+        {couponOpen && <input id="subscription-renewal-coupon" type="text" aria-label="Coupon code" placeholder="Coupon code" />}
+      </div>
+      <div className="subscription-renewal-row subscription-renewal-total"><strong>Total</strong><strong>{formatMoney(selection.total)}</strong></div>
+      <p className="subscription-renewal-terms">By checking out, you agree with our Terms of Service and confirm that you have read our Privacy Policy. You can cancel recurring payments at any time.</p>
+    </Modal.Body>
+    <Modal.Footer>
+      <button type="button" className="subscription-renewal-cancel btn-outline-secondary" onClick={onHide}>Cancel</button>
+      <button type="button" className="subscription-renewal-complete btn-primary" onClick={() => onCheckout(selection.value ?? detail.duration_value, selection.unit ?? detail.duration_unit)}>Complete Payment</button>
+    </Modal.Footer>
+  </Modal>;
+}
+
+function ActivePlanSummary({ money, detail, onViewMore, onRecordPayment, onInvoice, invoiceBusy, onReview, reviewBusy, onUpgrade, onRenew }) {
   const payments = detail.payments || [];
   const addons = (detail.components || []).filter((part) => part.is_addon);
-  const period = `${detail.duration_value} ${detail.duration_unit[0].toUpperCase()}${detail.duration_unit.slice(1)}${Number(detail.duration_value) === 1 ? '' : 's'}`;
+  const period = planPeriod(detail);
   return <div className="subscription-active-summary">
     <h3>{detail.name}</h3>
     <p className="subscription-panel-business">{detail.business_name || '—'}</p>
@@ -51,7 +136,7 @@ function ActivePlanSummary({ money, detail, onViewMore, onRecordPayment, onInvoi
     <section className="subscription-panel-payments" aria-labelledby="subscription-panel-payments-title"><h4 id="subscription-panel-payments-title">Payment Received</h4><table><thead><tr><th scope="col">Date</th><th scope="col">Amount</th></tr></thead><tbody>{payments.length ? payments.map((payment, index) => <tr key={index}><td>{date(payment.date)}</td><td>{money(payment.amount)}</td></tr>) : <tr><td colSpan={2}>No payments found.</td></tr>}</tbody></table></section>
     <div className="subscription-panel-actions">
       <button type="button" data-theme-exempt className="subscription-panel-button panel-payment" disabled={!(detail.can_record_payment ?? detail.can_manage)} onClick={onRecordPayment}>Record Payment</button>
-      <button type="button" data-theme-exempt className="subscription-panel-button panel-renew" disabled title="Renewal is not available yet">Renew</button>
+      <button type="button" data-theme-exempt className="subscription-panel-button panel-renew" aria-haspopup="dialog" onClick={onRenew}>Renew</button>
       <button type="button" data-theme-exempt className="subscription-panel-button panel-upgrade" disabled={detail.status !== 'active'} onClick={onUpgrade}>Upgrade</button>
       <button type="button" data-theme-exempt className="subscription-panel-button panel-invoice" disabled={invoiceBusy} onClick={onInvoice}>Invoice</button>
       <button type="button" data-theme-exempt className="subscription-panel-button panel-more" onClick={onViewMore}>View More</button>
@@ -111,6 +196,7 @@ export default function SubscriptionsPage() {
   const { money, error: currencyError, retry: retryCurrency } = useActiveCurrency();
   const navigate = useNavigate();
   const user = useAccessUser();
+  const [renewalOpen, setRenewalOpen] = useState(false);
   const [cancelRecord, setCancelRecord] = useState(null);
   const [approveRecord, setApproveRecord] = useState(null);
   const [supportRecord, setSupportRecord] = useState(null);
@@ -280,12 +366,12 @@ export default function SubscriptionsPage() {
         <Modal.Footer><button type="button" className="btn btn-secondary" disabled={actionBusy} onClick={() => setSupportRecord(null)}>{supportSuccess ? 'Close' : 'Cancel'}</button>{!supportSuccess && <button type="submit" className="btn btn-primary" disabled={actionBusy}>{actionBusy ? 'Sending…' : 'Send'}</button>}</Modal.Footer>
       </form>
     </Modal>
-    <Modal show={detailId !== null} onHide={() => { if (!pending.current) setDetailId(null); }} size={activePanel ? undefined : 'lg'} dialogClassName={activePanel ? 'subscription-active-dialog' : undefined} scrollable={activePanel} enforceFocus={!paymentOpen} aria-labelledby="subscription-detail-title">
+    <Modal show={detailId !== null} onHide={() => { if (!pending.current) setDetailId(null); }} size={activePanel ? undefined : 'lg'} dialogClassName={activePanel ? 'subscription-active-dialog' : undefined} scrollable={activePanel} enforceFocus={!paymentOpen && !renewalOpen} aria-labelledby="subscription-detail-title">
       <Modal.Header closeButton={!saving}><Modal.Title id="subscription-detail-title">Subscription details</Modal.Title></Modal.Header>
       <Modal.Body>
         {error && <div className="alert alert-danger" role="alert">{error}{!detail && <button type="button" className="btn btn-sm btn-outline-secondary ms-12" onClick={() => setDetailRetry((value) => value + 1)}>Try again</button>}</div>}
         {paymentNotice && <div className="alert alert-success" role="status">{paymentNotice}</div>}
-        {detail && activePanel && <ActivePlanSummary money={money} detail={detail} onUpgrade={() => navigate(`/subscriptions/upgrade?id=${detail.id}`)} onReview={update} reviewBusy={saving} onInvoice={openInvoice} invoiceBusy={saving} onRecordPayment={openPayment} onViewMore={() => navigate(`/subscriptions/order-summary?id=${detail.id}`)} />}
+        {detail && activePanel && <ActivePlanSummary money={money} detail={detail} onRenew={() => setRenewalOpen(true)} onUpgrade={() => navigate(`/subscriptions/upgrade?id=${detail.id}`)} onReview={update} reviewBusy={saving} onInvoice={openInvoice} invoiceBusy={saving} onRecordPayment={openPayment} onViewMore={() => navigate(`/subscriptions/order-summary?id=${detail.id}`)} />}
         {!detail ? !error && <p role="status">Loading subscription…</p> : (!activePanel) && <div id="subscription-expanded-details">
           <h3 className="text-lg">{detail.name}</h3>
           <dl className="subscription-details">
@@ -310,6 +396,10 @@ export default function SubscriptionsPage() {
         <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => setDetailId(null)}>Close</button>
       </Modal.Footer>}
     </Modal>
+    {detail && <RenewalPreview key={detail.id} detail={detail} money={money} show={renewalOpen} onHide={() => setRenewalOpen(false)} onCheckout={(value, unit) => {
+      const params = new URLSearchParams({ renewal: detail.id, value, unit });
+      navigate(`/cart?${params}`);
+    }} />}
     <RecordPaymentModal show={paymentOpen && Boolean(detail)} onHide={() => { paymentRequest.current?.abort(); setPaymentOpen(false); }} invoiceNumber={detail?.invoice_number || ''} invoiceId={detail?.invoice_id} invoiceLoading={paymentInvoiceLoading} invoiceError={paymentInvoiceError} onRetryInvoice={openPayment} onSave={(payload) => api('/payments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })} onSaved={paymentSaved} />
   </MasterLayout>;
 }

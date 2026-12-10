@@ -34,7 +34,7 @@ class SubscriptionTest extends TestCase
 
         return ['id' => DB::table('subscriptions')->orderByDesc('id')->value('id'), 'payload' => $payload, 'category_slug' => $categorySlug];
     }
- 
+
     public function test_category_manage_lists_only_its_saved_package_checkouts_for_the_owner(): void
     {
         $owner = User::factory()->create(['role' => 'admin']);
@@ -42,12 +42,12 @@ class SubscriptionTest extends TestCase
         $path = '/api/categories/'.$checkout['category_slug'].'?include=purchased_packages';
         $this->postJson('/api/checkout/draft', ['items' => $checkout['payload']['items']])->assertOk();
         $this->getJson($path)->assertOk()->assertJsonCount(0, 'category.purchased_packages');
- 
+
         $this->postJson('/api/checkout', $checkout['payload'])->assertCreated();
         $id = DB::table('subscriptions')->value('id');
         $this->assertDatabaseHas('checkout_requests', ['status' => 'unpaid']);
         $this->assertDatabaseCount('payments', 0);
- 
+
         $this->getJson($path)->assertOk()->assertJsonCount(1, 'category.purchased_packages')
             ->assertJsonPath('category.purchased_packages.0.id', $id)
             ->assertJsonMissingPath('category.purchased_packages.0.business_name')
@@ -63,7 +63,7 @@ class SubscriptionTest extends TestCase
         $other = $this->checkout($owner, false);
         $this->getJson('/api/categories/'.$other['category_slug'].'?include=purchased_packages')
             ->assertOk()->assertJsonCount(0, 'category.purchased_packages');
- 
+
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
         $this->getJson($path)->assertOk()->assertJsonCount(0, 'category.purchased_packages');
     }
@@ -78,6 +78,48 @@ class SubscriptionTest extends TestCase
         $this->getJson('/api/subscriptions/'.$saved['id'])->assertOk()->assertJsonPath('subscription.payment_status', 'unpaid')->assertJsonPath('subscription.status_label', 'Pending');
         $this->postJson('/api/subscriptions/'.$saved['id'].'/payment-invoice')->assertOk();
         $this->assertDatabaseHas('subscriptions', ['id' => $saved['id'], 'status' => 'pending']);
+    }
+
+    public function test_saving_renewal_checkout_extends_only_the_existing_subscription_once(): void
+    {
+        $this->travelTo(now('UTC')->setDate(2026, 12, 9)->startOfDay());
+        $owner = User::factory()->create();
+        $saved = $this->checkout($owner);
+        $id = $saved['id'];
+        $originalExpiry = '2026-12-31 00:00:00';
+        DB::table('subscriptions')->where('id', $id)->update(['status' => 'active', 'expires_at' => $originalExpiry]);
+        $selection = ['subscription_id' => $id, 'value' => 1, 'unit' => 'year'];
+
+        $this->actingAs(User::factory()->create(), 'sanctum')->postJson('/api/checkout/quote', ['renewal' => $selection])->assertNotFound();
+        $this->actingAs($owner, 'sanctum');
+        $quote = $this->postJson('/api/checkout/quote', ['renewal' => $selection])
+            ->assertOk()->assertJsonPath('quote.total', '1000.00')->assertJsonPath('renewal.expires_at', '2027-12-31');
+        $this->postJson('/api/checkout/quote', ['renewal' => array_replace($selection, ['value' => 6])])->assertUnprocessable();
+        $payload = [
+            'renewal' => $selection, 'renewal_version' => $quote->json('renewal.version'), 'request_key' => (string) Str::uuid(),
+            'billing' => $saved['payload']['billing'], 'payment_method' => 'Bank Transfer',
+        ];
+        $checkout = $this->postJson('/api/checkout', $payload)->assertCreated()
+            ->assertJsonPath('checkout.status', 'unpaid')->assertJsonPath('checkout.renewal_applied', true)->json('checkout');
+        $this->postJson('/api/checkout', $payload)->assertOk()->assertJsonPath('checkout.invoice_id', $checkout['invoice_id']);
+        $this->postJson('/api/checkout', array_replace($payload, ['request_key' => (string) Str::uuid()]))->assertConflict();
+        $this->assertDatabaseCount('subscriptions', 1);
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseHas('subscriptions', ['id' => $id, 'expires_at' => '2027-12-31 00:00:00', 'duration_unit' => 'year']);
+
+        $payment = ['invoice_id' => $checkout['invoice_id'], 'request_id' => (string) Str::uuid(), 'amount' => '400.00',
+            'payment_method' => 'Bank Transfer', 'remarks' => 'Renewal payment'];
+        $this->postJson('/api/payments', $payment)->assertCreated();
+        $this->assertDatabaseHas('subscriptions', ['id' => $id, 'expires_at' => '2027-12-31 00:00:00']);
+        $payment = array_replace($payment, ['request_id' => (string) Str::uuid(), 'amount' => '600.00']);
+        $this->postJson('/api/payments', $payment)->assertCreated()->assertJsonPath('subscription.id', $id)
+            ->assertJsonPath('subscription.expires_at', '2027-12-31T00:00:00+00:00');
+        $this->postJson('/api/payments', $payment)->assertOk();
+        $this->postJson('/api/checkout', array_replace($payload, ['request_key' => (string) Str::uuid()]))->assertConflict();
+        $this->assertDatabaseCount('subscriptions', 1);
+        $this->assertDatabaseCount('payments', 2);
+        $this->assertDatabaseHas('subscriptions', ['id' => $id, 'expires_at' => '2027-12-31 00:00:00', 'duration_unit' => 'year']);
+        $this->assertDatabaseHas('checkout_requests', ['reference' => $checkout['reference'], 'renewal_subscription_id' => $id, 'status' => 'paid']);
     }
 
     public function test_cart_draft_stays_pending_until_valid_checkout_is_saved(): void
