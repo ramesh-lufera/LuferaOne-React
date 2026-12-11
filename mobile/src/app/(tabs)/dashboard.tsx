@@ -1,11 +1,14 @@
 import { Image } from 'expo-image';
-import { Link } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCurrentUser } from '@/hooks/use-current-user';
+import { billingMoney, billingRequest, type BillingPage, type Currency, type Payment } from '../../../services/billing';
+import { subscriptionDate, subscriptionRequest, type SubscriptionPage } from '../../../services/subscriptions';
 
 const teal = '#009fa5';
 const ink = '#14222c';
@@ -13,18 +16,26 @@ const background = '#f6fafb';
 const headerWave = require('@/assets/images/dashboard-wave.svg');
 
 type IconName = SymbolViewProps['name'];
-const metrics: { label: string; value: string; icon: IconName; hue: string; surface: string; badge: string }[] = [
-  { label: 'Total Products', value: '24', icon: { ios: 'cart.fill', android: 'shopping_cart', web: 'shopping_cart' }, hue: '#137cb5', surface: '#f1f8fc', badge: '#e4f4fb' },
-  { label: 'Active Customers', value: '1,250', icon: { ios: 'person.2.fill', android: 'group', web: 'group' }, hue: '#00988d', surface: '#eefbfa', badge: '#ddf7f2' },
-  { label: 'Active Subscriptions', value: '892', icon: { ios: 'arrow.trianglehead.clockwise.rotate.90', android: 'sync', web: 'sync' }, hue: '#973bd0', surface: '#faf5fc', badge: '#f3e5fb' },
-  { label: 'Revenue (MTD)', value: '₹4.8L', icon: { ios: 'indianrupeesign.square.fill', android: 'currency_rupee', web: 'currency_rupee' }, hue: '#e78012', surface: '#fcf8f0', badge: '#fff0d8' },
+type Metric = 'products' | 'customers' | 'subscriptions' | 'revenue' | 'pending' | 'inactive';
+const metrics: { label: string; key: Metric; icon: IconName; hue: string; surface: string; badge: string }[] = [
+  { label: 'Total Products', key: 'products', icon: { ios: 'cart.fill', android: 'shopping_cart', web: 'shopping_cart' }, hue: '#137cb5', surface: '#f1f8fc', badge: '#e4f4fb' },
+  { label: 'Customers', key: 'customers', icon: { ios: 'person.2.fill', android: 'group', web: 'group' }, hue: '#00988d', surface: '#eefbfa', badge: '#ddf7f2' },
+  { label: 'Active Subscriptions', key: 'subscriptions', icon: { ios: 'arrow.trianglehead.clockwise.rotate.90', android: 'sync', web: 'sync' }, hue: '#973bd0', surface: '#faf5fc', badge: '#f3e5fb' },
+  { label: 'Payments (MTD)', key: 'revenue', icon: { ios: 'indianrupeesign.square.fill', android: 'currency_rupee', web: 'currency_rupee' }, hue: '#e78012', surface: '#fcf8f0', badge: '#fff0d8' },
 ];
 
-const renewals = [
-  { title: 'Pro Plan - John Doe', date: '25 Nov 2026' },
-  { title: 'Business Plan - Acme Co', date: '28 Nov 2026' },
-  { title: 'Enterprise Plan - Global IT', date: '30 Nov 2026' },
-];
+type Renewal = { id: number; title: string; expiresAt: string };
+const countFormat = new Intl.NumberFormat('en-IN');
+const monthFormat = new Intl.DateTimeFormat('en-IN', { year: 'numeric', month: 'numeric', timeZone: 'Asia/Kolkata' });
+
+async function allRows<T>(loadPage: (page: number) => Promise<BillingPage<T>>) {
+  const first = await loadPage(1);
+  const rows = [...first.data];
+  for (let page = 2; page <= first.last_page; page++) {
+    rows.push(...(await loadPage(page)).data);
+  }
+  return rows;
+}
 
 const navigation: { label: string; icon: IconName }[] = [
   { label: 'Home', icon: { ios: 'house.fill', android: 'home', web: 'home' } },
@@ -36,16 +47,87 @@ const navigation: { label: string; icon: IconName }[] = [
 const menuIcon: IconName = { ios: 'line.3.horizontal', android: 'menu', web: 'menu' };
 const bellIcon: IconName = { ios: 'bell', android: 'notifications', web: 'notifications' };
 const renewalIcon: IconName = { ios: 'doc.text.fill', android: 'description', web: 'description' };
+const paymentIcon: IconName = { ios: 'creditcard.fill', android: 'payments', web: 'payments' };
+const subscriptionStatuses: { key: 'subscriptions' | 'pending' | 'inactive'; label: string; icon: IconName }[] = [
+  { key: 'subscriptions', label: 'Active', icon: { ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' } },
+  { key: 'pending', label: 'Pending', icon: { ios: 'clock', android: 'schedule', web: 'schedule' } },
+  { key: 'inactive', label: 'Inactive', icon: { ios: 'minus.circle', android: 'remove_circle', web: 'remove_circle' } },
+];
 
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const { user, initials } = useCurrentUser();
+  const [values, setValues] = useState<Partial<Record<Metric, string>>>({});
+  const [renewals, setRenewals] = useState<Renewal[] | null>(null);
+  const [recentPayments, setRecentPayments] = useState<{ rows: Payment[]; currency: Currency } | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useFocusEffect(useCallback(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setValues({});
+    setRenewals(null);
+    setRecentPayments(null);
+
+    function setMetric(key: Metric, value: string) {
+      if (!signal.aborted) setValues((current) => ({ ...current, [key]: value }));
+    }
+
+    void Promise.allSettled([
+      ...(['pending', 'inactive'] as const).map((status) =>
+        subscriptionRequest<SubscriptionPage>(`?status=${status}&per_page=10`, signal)
+          .then(({ total }) => setMetric(status, countFormat.format(total))),
+      ),
+      billingRequest<{ total: number }>('/products?per_page=10', signal)
+        .then(({ total }) => setMetric('products', countFormat.format(total))),
+      allRows((page) => billingRequest<BillingPage<{ role: string }>>(`/users?per_page=50&page=${page}`, signal))
+        .then((rows) => setMetric('customers', countFormat.format(rows.filter(({ role }) => role === 'user').length))),
+      allRows(async (page) => {
+        const result = await subscriptionRequest<SubscriptionPage>(`?status=active&per_page=50&page=${page}`, signal);
+        if (page === 1) setMetric('subscriptions', countFormat.format(result.total));
+        return result;
+      }).then((rows) => {
+        const now = Date.now();
+        const upcoming = rows.flatMap(({ id, name, business_name, expires_at }) =>
+          expires_at && Date.parse(expires_at) > now
+            ? [{ id, title: business_name ? `${name} - ${business_name}` : name, expiresAt: expires_at }]
+            : []);
+        upcoming.sort((first, second) => Date.parse(first.expiresAt) - Date.parse(second.expiresAt));
+        if (!signal.aborted) setRenewals(upcoming.slice(0, 3));
+      }),
+      Promise.all([
+        billingRequest<{ currency: Currency | null }>('/currencies/active', signal),
+        allRows((page) => billingRequest<BillingPage<Payment>>(`/payments?per_page=50&page=${page}`, signal)),
+      ]).then(([{ currency }, payments]) => {
+        if (!currency) return;
+        const now = new Date();
+        const month = monthFormat.format(now);
+        const cents = payments.reduce((total, payment) => {
+          const paidAt = new Date(payment.paid_at);
+          return paidAt <= now && monthFormat.format(paidAt) === month ? total + payment.amount_cents : total;
+        }, 0);
+        setMetric('revenue', billingMoney(cents, currency));
+        if (!signal.aborted) {
+          const rows = payments
+            .filter(({ paid_at }) => Number.isFinite(Date.parse(paid_at)))
+            .sort((first, second) => Date.parse(second.paid_at) - Date.parse(first.paid_at))
+            .slice(0, 3);
+          setRecentPayments({ rows, currency });
+        }
+      }),
+    ]).then(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+
+    return () => controller.abort();
+  }, []));
 
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
       <View style={[styles.header, { paddingTop: insets.top, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }]}>
-        <Link href="/explore" asChild>
+        <Link href="/more" asChild>
           <Pressable accessibilityLabel="Open menu" style={styles.menu}>
             <SymbolView name={menuIcon} size={27} tintColor="#fff" />
           </Pressable>
@@ -73,13 +155,13 @@ export default function DashboardScreen() {
         <View style={styles.grid}>
           {[metrics.slice(0, 2), metrics.slice(2)].map((row) => (
             <View key={row[0].label} style={styles.metricRow}>
-              {row.map(({ label, value, icon, hue, surface, badge }) => (
+              {row.map(({ label, key, icon, hue, surface, badge }) => (
                 <View key={label} style={[styles.metric, { backgroundColor: surface }]}>
                   <View style={[styles.metricIcon, { backgroundColor: badge }]}>
                     <SymbolView name={icon} size={30} tintColor={hue} />
                   </View>
                   <Text style={styles.metricLabel}>{label}</Text>
-                  <Text style={styles.metricValue}>{value}</Text>
+                  <Text style={styles.metricValue}>{values[key] ?? (loading ? '…' : '—')}</Text>
                 </View>
               ))}
             </View>
@@ -89,17 +171,64 @@ export default function DashboardScreen() {
         <View style={styles.renewals}>
           <View style={styles.sectionHeader}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Upcoming Renewals</Text>
-            <Text style={styles.viewAll}>View All →</Text>
+            <Link href="/subscriptions" style={styles.viewAll}>View All →</Link>
           </View>
-          {renewals.map(({ title, date }) => (
-            <View key={title} style={styles.renewal}>
+          {!renewals?.length && (
+            <Text style={styles.renewalDate}>
+              {renewals ? 'No upcoming renewals.' : loading ? 'Loading renewals…' : 'Renewals unavailable.'}
+            </Text>
+          )}
+          {renewals?.map(({ id, title, expiresAt }) => (
+            <View key={id} style={styles.renewal}>
               <View style={styles.renewalIcon}>
                 <SymbolView name={renewalIcon} size={20} tintColor="#1183b3" />
               </View>
               <View style={styles.renewalCopy}>
                 <Text style={styles.renewalTitle}>{title}</Text>
-                <Text style={styles.renewalDate}>Due on {date}</Text>
+                <Text style={styles.renewalDate}>Due on {subscriptionDate(expiresAt)}</Text>
               </View>
+            </View>
+          ))}
+        </View>
+        <View style={styles.renewals}>
+          <View style={styles.sectionHeader}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Recent Payments</Text>
+            <Link href="/billing" style={styles.viewAll}>View Billing →</Link>
+          </View>
+          {!recentPayments?.rows.length && (
+            <Text style={styles.renewalDate}>
+              {recentPayments ? 'No payments recorded.' : loading ? 'Loading payments…' : 'Payments unavailable.'}
+            </Text>
+          )}
+          {recentPayments?.rows.map((payment) => (
+            <View key={payment.id} style={styles.renewal}>
+              <View style={styles.renewalIcon}>
+                <SymbolView name={paymentIcon} size={20} tintColor="#1183b3" />
+              </View>
+              <View style={styles.renewalCopy}>
+                <Text style={styles.renewalTitle}>{payment.invoice_number || payment.reference}</Text>
+                <Text style={styles.renewalDate}>{subscriptionDate(payment.paid_at)} · {payment.payment_method}</Text>
+              </View>
+              <Text style={styles.renewalTitle}>{billingMoney(payment.amount_cents, recentPayments.currency)}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={styles.renewals}>
+          <View style={styles.sectionHeader}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Subscription Status</Text>
+            <Link href="/subscriptions" style={styles.viewAll}>View All →</Link>
+          </View>
+          {subscriptionStatuses.map(({ key, label, icon }) => (
+            <View key={key} style={styles.renewal}>
+              <View style={styles.renewalIcon}>
+                <SymbolView name={icon} size={20} tintColor="#1183b3" />
+              </View>
+              <View style={styles.renewalCopy}>
+                <Text style={styles.renewalTitle}>{label}</Text>
+              </View>
+              <Text accessibilityLabel={`${label} subscriptions: ${values[key] ?? (loading ? 'loading' : 'unavailable')}`} style={styles.renewalTitle}>
+                {values[key] ?? (loading ? '…' : '—')}
+              </Text>
             </View>
           ))}
         </View>
@@ -116,7 +245,7 @@ export default function DashboardScreen() {
           );
 
           return label === 'More' || label === 'Subscriptions' ? (
-            <Link key={label} href={label === 'Subscriptions' ? '/subscriptions' : '/profile'} asChild>
+            <Link key={label} href={label === 'Subscriptions' ? '/subscriptions' : '/more'} asChild>
               <Pressable style={styles.navItem}>{item}</Pressable>
             </Link>
           ) : (

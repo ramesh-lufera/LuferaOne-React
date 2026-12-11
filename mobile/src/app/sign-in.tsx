@@ -12,7 +12,6 @@ import { getAuthToken, removeAuthToken, saveAuthToken } from '../../services/aut
 import { signInWithProvider, type SocialProvider } from '../../services/socialSignIn';
 
 const icons = {
-  cloud: require('@/assets/images/sign-in/lufera-one.svg'),
   email: require('@/assets/images/sign-in/email.svg'),
   lock: require('@/assets/images/sign-in/lock.svg'),
   eye: require('@/assets/images/sign-in/eye.svg'),
@@ -35,7 +34,6 @@ export default function SignInScreen() {
   const [restoring, setRestoring] = useState(true);
   const [busy, setBusy] = useState(false);
   const [logo, setLogo] = useState<string | null>(null);
-  const [logoLoaded, setLogoLoaded] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -142,25 +140,18 @@ export default function SignInScreen() {
       <KeyboardAvoidingView style={styles.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={[styles.form, { paddingBottom: 68 + bottom }]}>
-            <View style={styles.brand}>
-              {logo && (
+            {logo && (
+              <View style={styles.brand}>
                 <Image
                   accessibilityLabel="Company logo"
                   source={logo}
                   contentFit="contain"
                   contentPosition="center"
-                  style={[styles.companyLogo, !logoLoaded && styles.pendingLogo]}
-                  onLoad={() => setLogoLoaded(true)}
+                  style={styles.companyLogo}
                   onError={() => setLogo(null)}
                 />
-              )}
-              {(!logo || !logoLoaded) && (
-                <>
-                  <Image source={icons.cloud} style={styles.brandIcon} />
-                  <Text style={styles.brandText}>Lufera<Text style={styles.brandAccent}>One</Text></Text>
-                </>
-              )}
-            </View>
+              </View>
+            )}
 
             <Text accessibilityRole="header" style={styles.title}>Welcome Back!</Text>
             <Text style={styles.intro}>Sign in to continue</Text>
@@ -216,8 +207,6 @@ export default function SignInScreen() {
               <Text style={styles.submitText}>{restoring ? 'Checking sign-in...' : busy ? 'Signing in...' : 'Sign In'}</Text>
             </Pressable>
 
-            <Text accessibilityRole="link" accessibilityState={{ disabled: true }} style={styles.forgot}>Forgot Password?</Text>
-
             <View style={styles.divider}>
               <View style={styles.line} />
               <Text style={styles.body}>or</Text>
@@ -263,11 +252,7 @@ const styles = StyleSheet.create({
     width: '100%', maxWidth: 440, paddingHorizontal: 22, paddingTop: 12,
   },
   brand: { alignItems: 'center', marginBottom: 32 },
-  brandIcon: { width: 80, height: 55 },
   companyLogo: { width: 220, maxWidth: '100%', height: 95 },
-  pendingLogo: { position: 'absolute', opacity: 0 },
-  brandText: { color: '#075269', fontSize: 37, fontWeight: '800', letterSpacing: -1, lineHeight: 40 },
-  brandAccent: { color: '#079fa4' },
   title: { color: ink, textAlign: 'center', fontSize: 27, fontWeight: '800', lineHeight: 33 },
   intro: { color: secondary, textAlign: 'center', fontSize: 16, lineHeight: 23, marginBottom: 24 },
   field: {
@@ -283,7 +268,6 @@ const styles = StyleSheet.create({
   body: { color: secondary, fontSize: 13 },
   submit: { marginTop: 6, minHeight: 46, borderRadius: 16, backgroundColor: '#00a6ad', alignItems: 'center', justifyContent: 'center' },
   submitText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  forgot: { marginTop: 14, color: '#176672', textAlign: 'center', fontSize: 14, fontWeight: '600' },
   divider: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
   line: { flex: 1, height: 1, backgroundColor: '#dce5e7' },
   providers: { marginTop: 10, gap: 8 },

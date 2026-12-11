@@ -1,10 +1,12 @@
 ﻿import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExternalLink } from '@/components/external-link';
+import { apiRequest } from '../../services/api';
 
 const artwork = require('../../assets/images/welcome.svg');
 const designWidth = 275;
@@ -13,10 +15,22 @@ const designHeight = 608;
 export default function Index() {
   const { width, height } = useWindowDimensions();
   const { top, right, bottom, left } = useSafeAreaInsets();
+  const [logo, setLogo] = useState<string | null>(null);
   const pageWidth = width - left - right;
   const pageHeight = height - top - bottom;
   const verticalScale = pageHeight / designHeight;
   const scale = Math.min(pageWidth / designWidth, verticalScale);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    apiRequest<{ images?: { logo_url?: string | null } }>('/auth/branding', { signal })
+      .then((branding) => {
+        if (!signal.aborted) setLogo(branding?.images?.logo_url ?? null);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   return (
     <View style={[styles.screen, { paddingTop: top, paddingRight: right, paddingBottom: bottom, paddingLeft: left }]}>
@@ -24,9 +38,15 @@ export default function Index() {
       <View style={{ width: pageWidth, height: pageHeight }}>
         <Image source={artwork} style={StyleSheet.absoluteFill} contentFit="fill" accessible={false} />
 
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.1} style={[styles.text, styles.brand, { top: 69 * verticalScale, fontSize: 36 * scale, lineHeight: 42 * scale }]}>
-          Lufera<Text style={styles.brandAccent}>One</Text>
-        </Text>
+        {logo && (
+          <Image
+            accessibilityLabel="Company logo"
+            source={logo}
+            contentFit="contain"
+            style={[styles.brand, { top: 23 * verticalScale, width: 220 * scale, height: 88 * scale }]}
+            onError={() => setLogo(null)}
+          />
+        )}
         <Text maxFontSizeMultiplier={1.1} style={[styles.text, styles.tagline, { top: 117 * verticalScale, fontSize: 17 * scale, lineHeight: 22 * scale }]}>
           {'Subscription Management\nMade Simple'}
         </Text>
@@ -70,11 +90,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   brand: {
-    color: '#075269',
-    fontWeight: '800',
-  },
-  brandAccent: {
-    color: '#079fa4',
+    position: 'absolute',
+    alignSelf: 'center',
   },
   tagline: {
     fontWeight: '700',
