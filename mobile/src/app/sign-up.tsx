@@ -14,7 +14,6 @@ import { signInWithProvider, type SocialProvider } from '../../services/socialSi
 
 const icons = {
   waves: require('@/assets/images/sign-in/waves.svg'),
-  cloud: require('@/assets/images/sign-in/lufera-one.svg'),
   name: require('@/assets/images/sign-in/person.svg'),
   email: require('@/assets/images/sign-in/email.svg'),
   phone: require('@/assets/images/sign-in/phone.svg'),
@@ -47,7 +46,6 @@ export default function SignUpScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [terms, setTerms] = useState(false);
   const [logo, setLogo] = useState<string>();
-  const [logoLoaded, setLogoLoaded] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field | 'terms', string>>>({});
   const [message, setMessage] = useState('');
   const [verificationMessage, setVerificationMessage] = useState('');
@@ -57,9 +55,9 @@ export default function SignUpScreen() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<{ images?: { logo_url?: string } }>('/auth/branding', { signal: controller.signal })
+    apiRequest<{ images?: { logo_url?: string | null } }>('/auth/branding', { signal: controller.signal })
       .then((branding) => {
-        if (!controller.signal.aborted) setLogo(branding?.images?.logo_url);
+        if (!controller.signal.aborted) setLogo(branding?.images?.logo_url ?? undefined);
       })
       .catch(() => {});
     return () => {
@@ -240,26 +238,19 @@ export default function SignUpScreen() {
       <KeyboardAvoidingView style={styles.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={[styles.form, { paddingBottom: 68 + bottom }]}>
-            <Link href="/" asChild>
-              <Pressable accessibilityLabel="LuferaOne home" style={styles.brand}>
-                {logo && (
+            {logo && (
+              <Link href="/" asChild>
+                <Pressable accessibilityLabel="Home" style={styles.brand}>
                   <Image
                     source={logo}
                     contentFit="contain"
                     contentPosition="center"
-                    style={[styles.companyLogo, !logoLoaded && styles.pendingLogo]}
-                    onLoad={() => setLogoLoaded(true)}
+                    style={styles.companyLogo}
                     onError={() => setLogo(undefined)}
                   />
-                )}
-                {(!logo || !logoLoaded) && (
-                  <>
-                    <Image source={icons.cloud} style={styles.brandIcon} />
-                    <Text style={styles.brandText}>Lufera<Text style={styles.brandAccent}>One</Text></Text>
-                  </>
-                )}
-              </Pressable>
-            </Link>
+                </Pressable>
+              </Link>
+            )}
 
             <Text accessibilityRole="header" style={styles.title}>Sign Up</Text>
             <Text style={styles.intro}>Welcome back! Enter your details</Text>
@@ -368,11 +359,7 @@ const styles = StyleSheet.create({
     width: '100%', maxWidth: 440, paddingHorizontal: 22, paddingTop: 12,
   },
   brand: { alignItems: 'center', marginBottom: 32 },
-  brandIcon: { width: 80, height: 55 },
   companyLogo: { width: 220, maxWidth: '100%', height: 95 },
-  pendingLogo: { position: 'absolute', opacity: 0 },
-  brandText: { color: '#075269', fontSize: 37, fontWeight: '800', letterSpacing: -1, lineHeight: 40 },
-  brandAccent: { color: '#079fa4' },
   title: { color: ink, textAlign: 'center', fontSize: 27, fontWeight: '800', lineHeight: 33 },
   intro: { color: secondary, textAlign: 'center', fontSize: 16, lineHeight: 23, marginBottom: 24 },
   fields: { gap: 12 },
