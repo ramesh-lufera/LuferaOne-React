@@ -25,7 +25,7 @@ const tabs = [
   { label: 'Home', icon: icon('house', 'home') },
   { label: 'Subscriptions', icon: icon('calendar', 'event') },
   { label: 'Customers', icon: icon('person', 'person_outline') },
-  { label: 'More', icon: icon('square.grid.2x2.fill', 'apps') },
+  { label: 'More', icon: icon('line.3.horizontal', 'menu') },
 ];
 
 export default function ProfileScreen() {
@@ -83,7 +83,7 @@ export default function ProfileScreen() {
       </ScrollView>
       <View style={[styles.navigation, { paddingBottom: insets.bottom + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
         {tabs.map((tab) => (
-          <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? undefined : setSection(tab.label)} style={styles.tab}>
+          <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? router.replace('/more') : setSection(tab.label)} style={styles.tab}>
             <SymbolView name={tab.icon} size={25} tintColor={tab.label === 'More' ? teal : '#5d6872'} />
             <Text style={[styles.tabLabel, tab.label === 'More' && styles.active]}>{tab.label}</Text>
           </Pressable>

@@ -180,7 +180,7 @@ class InvoiceController extends Controller
             $data['items'] = array_map(fn (array $item, array $part): array => [...$item, 'rate_cents' => (int) round((float) ($part['base_amount'] ?? $part['total']) * 100), 'tax_cents' => (int) round((float) ($part['tax_amount'] ?? 0) * 100)], $data['items'], $parts);
         }
         $company = Company::where('profile_key', 'shared')->first();
-        $data['company'] = $company?->only(['full_name', 'address', 'city', 'state', 'zip_code', 'country', 'phone_country_code', 'phone_number', 'website', 'gstin']);
+        $data['company'] = $company?->only(['full_name', 'email', 'site_title', 'address', 'city', 'state', 'zip_code', 'country', 'phone_country_code', 'phone_number', 'website', 'gstin']);
         $data['company_logo_url'] = $company?->logo_path ? URL::temporarySignedRoute('company.image', now()->addMinutes(15), ['image' => 'logo', 'v' => hash('sha256', $company->logo_path)]) : null;
         $settingsLogo = DB::table('invoice_settings')->where('id', 1)->value('logo_path');
         $data['invoice_settings_logo_url'] = $settingsLogo ? URL::temporarySignedRoute('invoice-settings.logo', now()->addMinutes(15), ['v' => hash('sha256', $settingsLogo)]) : null;

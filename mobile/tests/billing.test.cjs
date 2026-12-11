@@ -37,3 +37,10 @@ test('invoice export escapes customer content and preserves amounts and multiple
   assert.ok(html.includes('A &amp; B')); assert.ok(html.includes('₹2,499.00'));
   assert.equal((html.match(/<article>/g) || []).length, 2); assert.ok(html.includes('INV-2'));
 });
+test('PDF matches web invoice labels, branding, paid heading, words, quantity and public notes', () => {
+  const service = loadBilling(async () => ({}));
+  const html = service.invoiceHtml([{ ...invoice, payment_method: 'Bank transfer', company: { full_name: 'Example Co', site_title: 'Example' }, company_logo_url: 'data:image/png;base64,cG5n', notes: 'Subscription: internal\nThank you', items: [{ ...invoice.items[0], quantity: 2, unit: 'months' }] }], { symbol: '₹', code: 'INR' });
+  for (const value of ['Tax Invoice', 'Invoice#', 'Invoice Date', 'Terms', 'Bank transfer', 'Payment Made', 'Balance Due', 'Total In Words', 'Two Thousand Four Hundred Ninety Nine Only', 'Crafted with ease using', 'Qty: 2 months', 'Thank you', 'data:image/png;base64,cG5n']) assert.ok(html.includes(value), value);
+  assert.ok(!html.includes('Subscription: internal'));
+  assert.ok(service.invoiceHtml([{ ...invoice, balance_cents: 100 }], { symbol: '₹', code: 'INR' }).includes('Proforma Invoice'));
+});
