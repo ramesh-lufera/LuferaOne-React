@@ -4,6 +4,21 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 
 ## Get started
 
+### Local backend connection
+
+Set `EXPO_PUBLIC_API_URL` in `.env` to `http://<your-computer-Wi-Fi-IP>:8000/api`
+when testing on a physical phone. Connect the phone and computer to the same
+Wi-Fi network. `127.0.0.1` and `localhost` refer to the phone itself.
+
+Start the backend from `../backend` with `php artisan serve --host=0.0.0.0 --port=8000`.
+After changing `.env`, restart Expo with `npx expo start --clear` and reload the app.
+Update the URL if your computer's Wi-Fi IP changes.
+
+For the Android emulator, forward the backend port with `adb reverse tcp:8000 tcp:8000`
+and use `EXPO_PUBLIC_API_URL=http://127.0.0.1:8000/api`. Run the forwarding command
+again after restarting the emulator. After changing the URL, restart Expo with
+`npx expo start --clear` and fully reopen Expo Go to replace any older running bundle.
+
 1. Install dependencies
 
    ```bash

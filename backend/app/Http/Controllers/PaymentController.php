@@ -21,7 +21,7 @@ class PaymentController extends Controller
 
         return DB::table('payments as p')->join('invoices as i', 'i.id', '=', 'p.invoice_id')
             ->leftJoin('subscriptions as s', 's.id', '=', 'p.subscription_id')
-            ->select('p.id', 'p.invoice_id', 'p.subscription_id', 'p.amount_cents', 'p.payment_method', 'p.remarks', 'p.paid_at', 'i.invoice_number', 'i.customer_name', 'i.total_cents', 'i.items as invoice_items', 's.name as service', 's.business_name', 's.components')
+            ->select('p.id', 'p.invoice_id', 'p.subscription_id', 'p.amount_cents', 'p.payment_method', 'p.remarks', 'p.paid_at', 'i.invoice_number', 'i.customer_name', 'i.customer_email', 'i.customer_phone', 'i.customer_address', 'i.total_cents', 'i.items as invoice_items', 's.user_id as customer_user_id', 's.name as service', 's.business_name', 's.components')
             ->when(! $manages, fn (Builder $query): Builder => $query->where('s.user_id', $request->user()->id));
     }
 
@@ -68,9 +68,29 @@ class PaymentController extends Controller
         }
         $paid = (int) DB::table('payments')->where('invoice_id', $record->invoice_id)->sum('amount_cents');
 
-        return response()->json(['payment' => [...$this->summary($record), 'items' => $lines,
+        return response()->json(['payment' => [...$this->summary($record), 'payer' => $this->payer($record), 'items' => $lines,
             'subtotal_cents' => array_sum(array_column($lines, 'price_cents')), 'total_cents' => (int) $record->total_cents,
             'paid_cents' => $paid, 'balance_cents' => max(0, (int) $record->total_cents - $paid)]])->header('Cache-Control', 'private, no-store');
+    }
+
+    /** @return array{name: string, business_name: ?string, address: ?string, email: ?string, phone: ?string} */
+    private function payer(object $record): array
+    {
+        $customer = $record->customer_user_id !== null
+            ? DB::table('users')->where('id', $record->customer_user_id)->first(['id', 'name', 'email', 'phone'])
+            : (filled($record->customer_email) ? DB::table('users')->where('email', $record->customer_email)->first(['id', 'name', 'email', 'phone']) : null);
+        $details = $customer ? DB::table('user_details')->where('user_id', $customer->id)->first() : null;
+        $address = implode(', ', array_filter([
+            $details?->address, $details?->city, $details?->state, $details?->pincode, $details?->country,
+        ], fn ($value): bool => filled($value)));
+
+        return [
+            'name' => $customer?->name ?: $record->customer_name,
+            'business_name' => $details?->business_name,
+            'address' => $address !== '' ? $address : $record->customer_address,
+            'email' => $customer?->email ?: $record->customer_email,
+            'phone' => $customer?->phone ?: $record->customer_phone,
+        ];
     }
 
     public function store(Request $request): JsonResponse

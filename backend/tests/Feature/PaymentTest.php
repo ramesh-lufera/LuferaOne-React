@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
@@ -122,5 +123,45 @@ class PaymentTest extends TestCase
         $this->getJson('/api/payments')->assertOk()->assertJsonPath('total', 0);
         $this->getJson('/api/payments/'.$paymentId)->assertNotFound();
         $this->getJson('/api/payments?per_page=1000')->assertUnprocessable();
+    }
+
+    public function test_receipt_uses_current_company_and_linked_customer_details_instead_of_the_recording_admin(): void
+    {
+        $subscription = $this->subscription();
+        $owner = User::findOrFail(DB::table('subscriptions')->where('id', $subscription)->value('user_id'));
+        $owner->update(['name' => 'Current Payer', 'phone' => '9000012345']);
+        DB::table('user_details')->insert([
+            'user_id' => $owner->id, 'business_name' => 'Payer Business', 'address' => 'Payer Street',
+            'city' => 'Chennai', 'state' => 'Tamil Nadu', 'pincode' => '600001', 'country' => 'India',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $company = Company::factory()->create(['full_name' => 'Current Company', 'email' => 'accounts@example.test', 'site_title' => 'Current Brand', 'logo_path' => 'companies/receipt.png']);
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'name' => 'Recording Admin']), 'sanctum');
+        $invoice = $this->postJson('/api/subscriptions/'.$subscription.'/payment-invoice')->assertOk()->json('subscription.invoice_id');
+        DB::table('invoices')->where('id', $invoice)->update(['customer_name' => 'Old Billing Name', 'customer_address' => 'Old Billing Address', 'customer_email' => 'old@example.test']);
+        $payment = $this->postJson('/api/payments', $this->payload($invoice))->assertCreated()->json('payment.id');
+
+        $this->getJson('/api/payments/'.$payment)->assertOk()
+            ->assertJsonPath('payment.payer.name', 'Current Payer')
+            ->assertJsonPath('payment.payer.business_name', 'Payer Business')
+            ->assertJsonPath('payment.payer.address', 'Payer Street, Chennai, Tamil Nadu, 600001, India')
+            ->assertJsonPath('payment.payer.email', $owner->email)
+            ->assertJsonPath('payment.payer.phone', '9000012345')
+            ->assertJsonMissingPath('payment.payer.password');
+        $this->getJson('/api/invoices/'.$invoice)->assertOk()
+            ->assertJsonPath('invoice.company.full_name', 'Current Company')
+            ->assertJsonPath('invoice.company.email', 'accounts@example.test')
+            ->assertJsonPath('invoice.company.site_title', 'Current Brand')
+            ->assertJsonPath('invoice.company_logo_url', fn ($url): bool => str_contains($url, '/api/company/images/logo?'));
+
+        $owner->update(['name' => 'Updated Payer']);
+        $company->update(['full_name' => 'Updated Company']);
+        $this->getJson('/api/payments/'.$payment)->assertOk()->assertJsonPath('payment.payer.name', 'Updated Payer');
+        $this->getJson('/api/invoices/'.$invoice)->assertOk()->assertJsonPath('invoice.company.full_name', 'Updated Company');
+
+        DB::table('payments')->where('id', $payment)->update(['subscription_id' => null]);
+        $this->getJson('/api/payments/'.$payment)->assertOk()
+            ->assertJsonPath('payment.payer.name', 'Old Billing Name')
+            ->assertJsonPath('payment.payer.address', 'Old Billing Address');
     }
 }

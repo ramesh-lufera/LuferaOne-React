@@ -2,11 +2,12 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BillingPage, Currency, Invoice, Payment, billingMoney, billingRequest, invoicePage } from '../../services/billing';
 import { exportInvoices } from '../../services/invoiceExport';
+import { exportPaymentReceipt, loadPaymentReceipt } from '../../services/paymentReceipt';
 import { subscriptionDate } from '../../services/subscriptions';
 
 type Tab = 'Invoices' | 'Payments';
@@ -19,7 +20,7 @@ export default function BillingScreen() {
   return <View style={styles.screen}>
     <StatusBar style="light" />
     <View style={[styles.header, { paddingTop: insets.top + 14, paddingLeft: insets.left + 10, paddingRight: insets.right + 18 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back to More" onPress={() => router.canGoBack() ? router.back() : router.replace('/profile')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor="#fff" /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back to More" onPress={() => router.canGoBack() ? router.back() : router.replace('/more')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor="#fff" /></Pressable>
       <Text accessibilityRole="header" style={styles.title}>Billing &amp; Invoices</Text>
     </View>
     <View style={[styles.body, { paddingLeft: insets.left + 20, paddingRight: insets.right + 20, paddingBottom: insets.bottom + 18 }]}>
@@ -82,12 +83,30 @@ function BillingContent({ tab }: { tab: Tab }) {
       }
       if (!controller.signal.aborted) {
         if (!invoices.length) throw new Error('No invoices to download.');
-        setProgress('Preparing PDF…'); await exportInvoices(invoices, currency);
+        setProgress('Preparing PDF…');
+        const result = await exportInvoices(invoices, currency);
+        if (result.saved && !controller.signal.aborted) Alert.alert('PDF saved', `${result.filename} was saved to your selected folder.`);
       }
     } catch (failure) {
       if (!controller.signal.aborted) setExportError(failure instanceof Error ? failure.message : 'Unable to export invoices. Please try again.');
     } finally {
       if (!controller.signal.aborted) { downloadRequest.current = null; setDownloading(false); setProgress(''); }
+    }
+  }
+
+  async function downloadReceipt(payment: Payment) {
+    if (!currency || downloadRequest.current) return;
+    const controller = new AbortController(); downloadRequest.current = controller;
+    setDownloading(true); setExportError('');
+    try {
+      const receipt = await loadPaymentReceipt(payment.id, controller.signal);
+      if (controller.signal.aborted) return;
+      const result = await exportPaymentReceipt(receipt, currency);
+      if (result.saved && !controller.signal.aborted) Alert.alert('Receipt saved', `${result.filename} was saved to your selected folder.`);
+    } catch (failure) {
+      if (!controller.signal.aborted) setExportError(failure instanceof Error ? failure.message : 'Unable to download the payment receipt. Please try again.');
+    } finally {
+      if (!controller.signal.aborted) { downloadRequest.current = null; setDownloading(false); }
     }
   }
 
@@ -119,6 +138,8 @@ function BillingContent({ tab }: { tab: Tab }) {
           <Pressable accessibilityRole="button" disabled={downloading} onPress={() => download(selected.invoice)} style={styles.downloadButton}><Text style={styles.downloadText}>{downloading ? 'Preparing PDF…' : 'Download PDF'}</Text></Pressable>
         </> : selected?.payment ? <>
           {[['Service', selected.payment.service || '—'], ['Invoice ID', selected.payment.invoice_number || String(selected.payment.invoice_id)], ['Customer', selected.payment.title], ['Amount', money(selected.payment.amount_cents)], ['Date', subscriptionDate(selected.payment.paid_at)], ['Method', selected.payment.payment_method], ['Remarks', selected.payment.remarks]].map(([label, value]) => <View key={label} style={styles.paymentFact}><Text style={styles.muted}>{label}</Text><Text style={styles.factValue}>{value}</Text></View>)}
+          {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => downloadReceipt(selected.payment!)} style={({ pressed }) => [styles.downloadButton, (pressed || downloading || !currency) && styles.pressed]}><Text style={styles.downloadText}>{downloading ? 'Preparing receipt…' : 'Payment Receipt'}</Text></Pressable>
         </> : null}
       </ScrollView><Pressable accessibilityRole="button" disabled={downloading} onPress={() => setSelected(null)} style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View></View>
     </Modal>
