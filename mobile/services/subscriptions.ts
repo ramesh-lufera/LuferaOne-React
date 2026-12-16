@@ -11,6 +11,7 @@ export type Subscription = {
   auto_renewal: boolean; checkout_reference: string; invoice_number: string | null;
 };
 export type SubscriptionDetail = Subscription & {
+  upgrade?: { from_subscription_id: number; from_name: string; total_cents: number; tax_cents: number; credit_cents: number } | null;
   invoice_id: number | null;
   can_manage: boolean;
   can_record_payment: boolean;
