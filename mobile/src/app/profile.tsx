@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
@@ -11,7 +12,6 @@ import { getAuthToken, removeAuthToken } from '../../services/authStorage';
 
 type IconName = SymbolViewProps['name'];
 const icon = (ios: string, material: string): IconName => ({ ios, android: material, web: material } as IconName);
-const teal = '#009fa5';
 const rows = [
   { label: 'Business Profile', icon: icon('person.crop.square', 'person_outline') },
   { label: 'Billing & Invoices', icon: icon('doc.text', 'description') },
@@ -29,6 +29,8 @@ const tabs = [
 ];
 
 export default function ProfileScreen() {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const { user, initials, error } = useCurrentUser();
   const [section, setSection] = useState<string | null>(null);
@@ -51,14 +53,14 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar style="light" />
+      <StatusBar style={theme.status} />
       <View style={[styles.header, { paddingTop: insets.top + 12, paddingLeft: insets.left + 18, paddingRight: insets.right + 18 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.canGoBack() ? router.back() : router.replace('/dashboard')} style={styles.iconButton}>
-          <SymbolView name={icon('arrow.left', 'arrow_back')} size={26} tintColor="#fff" />
+          <SymbolView name={icon('arrow.left', 'arrow_back')} size={26} tintColor={theme.onMain} />
         </Pressable>
         <Text accessibilityRole="header" style={styles.headerTitle}>My Profile</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => setSection('Settings')} style={styles.iconButton}>
-          <SymbolView name={icon('gearshape', 'settings')} size={28} tintColor="#fff" />
+          <SymbolView name={icon('gearshape', 'settings')} size={28} tintColor={theme.onMain} />
         </Pressable>
       </View>
       <ScrollView contentInsetAdjustmentBehavior="never" style={styles.scroll} contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24 }]}>
@@ -83,8 +85,8 @@ export default function ProfileScreen() {
       </ScrollView>
       <View style={[styles.navigation, { paddingBottom: insets.bottom + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
         {tabs.map((tab) => (
-          <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? router.replace('/more') : setSection(tab.label)} style={styles.tab}>
-            <SymbolView name={tab.icon} size={25} tintColor={tab.label === 'More' ? teal : '#5d6872'} />
+          <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? router.replace('/more') : tab.label === 'Customers' ? router.replace('/customers') : setSection(tab.label)} style={styles. Tab}>
+            <SymbolView name={tab.icon} size={25} tintColor={tab.label === 'More' ? theme.main : '#5d6872'} />
             <Text style={[styles.tabLabel, tab.label === 'More' && styles.active]}>{tab.label}</Text>
           </Pressable>
         ))}
@@ -102,31 +104,31 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' },
-  header: { backgroundColor: teal, flexDirection: 'row', alignItems: 'center', paddingBottom: 30, gap: 6 },
+  header: { backgroundColor: theme.main, flexDirection: 'row', alignItems: 'center', paddingBottom: 30, gap: 6 },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, color: '#fff', fontSize: 23, fontWeight: '500' },
+  headerTitle: { flex: 1, color: theme.onMain, fontSize: 23, fontWeight: '500' },
   scroll: { flex: 1, marginTop: -15, borderTopLeftRadius: 55, borderTopRightRadius: 12, backgroundColor: '#fff' },
   content: { paddingTop: 22, paddingBottom: 18, flexGrow: 1 },
   identity: { alignItems: 'center', paddingBottom: 22, gap: 9 },
-  avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: '#d5eff3', alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  avatar: { width: 88, height: 88, borderRadius: 44, backgroundColor: theme.focus ?? '#d5eff3', alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   initials: { fontSize: 36, fontWeight: '700', color: '#006c7b' },
   name: { fontSize: 21, fontWeight: '600', color: '#162126', textAlign: 'center' },
   email: { fontSize: 17, color: '#505b62', textAlign: 'center' },
   rows: { borderTopWidth: 1, borderTopColor: '#e7edef' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 22, minHeight: 59, paddingVertical: 14, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#f0f3f4' },
-  rowLabel: { flex: 1, color: '#182125', fontSize: 18 },
+  rowLabel: { flex: 1, color: theme.buttonText ?? '#182125', fontSize: 18 },
   pressed: { opacity: 0.5 },
   signOut: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderWidth: 1, borderColor: '#929a9f', borderRadius: 19, marginTop: 18, padding: 10 },
-  signOutText: { color: '#d85f50', fontSize: 19, fontWeight: '600' },
+  signOutText: { color: theme.buttonText ?? '#d85f50', fontSize: 19, fontWeight: '600' },
   navigation: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#e7edef', paddingTop: 12, backgroundColor: '#fff' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, gap: 5 },
-  tabLabel: { fontSize: 11, color: '#5d6872' },
-  active: { color: teal, fontWeight: '700' },
+  tabLabel: { fontSize: 11, color: theme.buttonText ?? '#5d6872' },
+  active: { color: theme.buttonText ?? theme.main, fontWeight: '700' },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 28 },
   dialog: { width: '100%', maxWidth: 400, backgroundColor: '#fff', padding: 24, borderRadius: 20, gap: 18 },
   dialogCopy: { fontSize: 16, lineHeight: 24, color: '#505b62', textAlign: 'center' },
-  close: { backgroundColor: teal, padding: 14, borderRadius: 12, alignItems: 'center' },
-  closeText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  close: { backgroundColor: theme.main, padding: 14, borderRadius: 12, alignItems: 'center' },
+  closeText: { color: theme.buttonText ?? theme.onMain, fontSize: 16, fontWeight: '600' },
 });

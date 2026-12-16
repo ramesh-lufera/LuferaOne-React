@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import type { AppColors } from '@/hooks/use-app-colors';
+
 type Props = {
+  theme: AppColors;
   content: string;
   title: string;
   editing?: boolean;
@@ -32,7 +35,7 @@ function safeHtml(html: string) {
   return template.innerHTML;
 }
 
-export default function LegalPolicyContent({ content, title, editing = false, onSave, onOpenLink }: Props) {
+export default function LegalPolicyContent({ theme, content, title, editing = false, onSave, onOpenLink }: Props) {
   const editor = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -69,7 +72,7 @@ export default function LegalPolicyContent({ content, title, editing = false, on
 
   return <main>
     <style>{`
-      *{box-sizing:border-box}body{margin:0;background:#fafafd;color:#263d49;font-family:system-ui,-apple-system,sans-serif;font-size:16px;line-height:1.65}main{padding:20px;max-width:800px;margin:auto}button,input,select{font:inherit}button,select{min-height:44px;border:1px solid #d7e4e7;border-radius:9px;background:#fff;color:#263d49;padding:8px 12px}button:disabled{opacity:.5}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #009fa5}button{cursor:pointer}.toolbar{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}.paper{padding:20px;border:1px solid #e2e9ec;border-radius:14px;background:#fff;overflow-wrap:anywhere;min-height:100px}.editor{min-height:350px;outline:none}.editor:empty:before{content:attr(data-placeholder);color:#7b8e98;pointer-events:none}h1,h2,h3,h4,h5,h6{line-height:1.3;color:#14222c}p{margin:0 0 1em}a{color:#00868c;text-decoration:underline}pre{white-space:pre-wrap}blockquote{border-left:3px solid #009fa5;padding-left:16px;margin-left:0;color:#647681}.ql-align-center{text-align:center}.ql-align-right{text-align:right}.ql-align-justify{text-align:justify}${Array.from({length:8},(_,i)=>`.ql-indent-${i+1}{padding-left:${(i+1)*2}em}`).join('')}li[data-list=bullet]{list-style-type:disc}li[data-list=ordered]{list-style-type:decimal}.save{background:#009fa5;color:#fff;border:0;margin-top:18px;min-width:150px;font-weight:600}.error{color:#b63b35}.success{color:#007b60}.link-box{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.link-box input{min-width:0;flex:1;padding:10px;border:1px solid #cddde1;border-radius:8px}
+      *{box-sizing:border-box}body{margin:0;background:#fafafd;color:#263d49;font-family:system-ui,-apple-system,sans-serif;font-size:16px;line-height:1.65}main{padding:20px;max-width:800px;margin:auto}button,input,select{font:inherit}button,select{min-height:44px;border:1px solid #d7e4e7;border-radius:9px;background:#fff;color:#263d49;padding:8px 12px}button{color:${theme.buttonText ?? '#263d49'}}button:disabled{opacity:.5}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid ${theme.main ?? '#009fa5'}}button{cursor:pointer}.toolbar{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}.paper{padding:20px;border:1px solid #e2e9ec;border-radius:14px;background:#fff;overflow-wrap:anywhere;min-height:100px}.editor{min-height:350px;outline:none}.editor:empty:before{content:attr(data-placeholder);color:#7b8e98;pointer-events:none}h1,h2,h3,h4,h5,h6{line-height:1.3;color:#14222c}p{margin:0 0 1em}a{color:${theme.link ?? '#00868c'};text-decoration:underline}pre{white-space:pre-wrap}blockquote{border-left:3px solid ${theme.main ?? '#009fa5'};padding-left:16px;margin-left:0;color:#647681}.ql-align-center{text-align:center}.ql-align-right{text-align:right}.ql-align-justify{text-align:justify}${Array.from({length:8},(_,i)=>`.ql-indent-${i+1}{padding-left:${(i+1)*2}em}`).join('')}li[data-list=bullet]{list-style-type:disc}li[data-list=ordered]{list-style-type:decimal}.save{background:${theme.main ?? '#009fa5'};color:${theme.buttonText ?? theme.onMain ?? '#ffffff'};border:0;margin-top:18px;min-width:150px;font-weight:600}.error{color:#b63b35}.success{color:#007b60}.link-box{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.link-box input{min-width:0;flex:1;padding:10px;border:1px solid #cddde1;border-radius:8px}
     `}</style>
     {editing && <>
       <div className="toolbar" role="toolbar" aria-label="Content formatting" onMouseDown={event => { if ((event.target as HTMLElement).closest('button')) event.preventDefault(); }}>

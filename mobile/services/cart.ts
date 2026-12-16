@@ -17,3 +17,6 @@ export function validateBilling(billing: Billing) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(billing.email.trim())) return 'Enter a valid email address.';
   return '';
 }
+
+// Keep customer details out of route URLs. The purchase screen owns each draft.
+export const customerDrafts = new Map<string, { customerId: number; item: CartItem; billing: Billing }>();

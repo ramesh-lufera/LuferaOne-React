@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -9,9 +10,10 @@ import { SubscriptionDetail, subscriptionDate, subscriptionLabel, subscriptionPr
 
 import { SubscriptionSupportModal } from '@/components/subscription-support-modal';
 
-const teal = '#009fa5';
 
 export default function SubscriptionDetailsScreen() {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState<SubscriptionDetail | null>(null);
@@ -57,17 +59,17 @@ export default function SubscriptionDetailsScreen() {
   const addons = detail?.components?.filter((part) => part.is_addon) || [];
 
   return <View style={styles.screen}>
-    <StatusBar style="light" />
+    <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 14, paddingLeft: insets.left + 14, paddingRight: insets.right + 20 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back to subscriptions" onPress={() => router.canGoBack() ? router.back() : router.replace('/subscriptions')} style={styles.back}>
-        <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={27} tintColor="#fff" />
+        <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={27} tintColor={theme.onMain} />
       </Pressable>
       <Text accessibilityRole="header" style={styles.headerTitle}>Subscription Details</Text>
     </View>
     <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: insets.bottom + 20 }]}>
-      {error ? <View accessibilityRole="alert" style={styles.state}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.primary}><Text style={styles.primaryText}>Try again</Text></Pressable></View> : !detail ? <View style={styles.state}><ActivityIndicator color={teal} /><Text style={styles.muted}>Loading subscription…</Text></View> : <>
+      {error ? <View accessibilityRole="alert" style={styles.state}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.primary}><Text style={styles.primaryText}>Try again</Text></Pressable></View> : !detail ? <View style={styles.state}><ActivityIndicator color={theme.main} /><Text style={styles.muted}>Loading subscription…</Text></View> : <>
         <View style={styles.identity}>
-          <View style={styles.planIcon}><SymbolView name={{ ios: 'crown.fill', android: 'workspace_premium', web: 'workspace_premium' }} size={49} tintColor="#fff" /></View>
+          <View style={styles.planIcon}><SymbolView name={{ ios: 'crown.fill', android: 'workspace_premium', web: 'workspace_premium' }} size={49} tintColor={theme.onMain} /></View>
           <Text accessibilityRole="header" style={styles.planName}>{detail.name}</Text>
           <Text style={styles.business}>{detail.business_name || '—'}</Text>
           <View style={[styles.badge, detail.status === 'active' ? styles.activeBadge : detail.status === 'pending' ? styles.pendingBadge : styles.inactiveBadge]}><Text style={[styles.status, detail.status === 'active' && styles.activeText]}>{label}</Text></View>
@@ -85,7 +87,7 @@ export default function SubscriptionDetailsScreen() {
           {addons.length ? <>
             {addons.map((addon, index) => <View key={`${addon.key}-${addon.id}-${index}`} style={styles.addon}>
               <View style={styles.addonCopy}><Text style={styles.addonName}>{addon.name}</Text><Text style={styles.addonPrice}>{subscriptionPrice({ ...detail, total: addon.total, duration_value: addon.duration.value, duration_unit: addon.duration.unit })}</Text></View>
-              <Switch accessibilityLabel={`${addon.name} included`} value disabled trackColor={{ false: '#dbe5e7', true: teal }} thumbColor="#fff" />
+              <Switch accessibilityLabel={`${addon.name} included`} value disabled trackColor={{ false: '#dbe5e7', true: theme.main }} thumbColor="#fff" />
             </View>)}
             <Text style={styles.note}>Included in this subscription. Add-on changes are managed in the web app.</Text>
           </> : <Text style={styles.muted}>No add-ons included.</Text>}
@@ -94,6 +96,7 @@ export default function SubscriptionDetailsScreen() {
           {notice ? <Text accessibilityRole="alert" style={styles.success}>{notice}</Text> : null}
           {detail.status === 'pending' ? <>
             {detail.can_resume ? <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/cart', params: { subscription: String(detail.id) } })} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><Text style={styles.primaryText}>Continue to Cart</Text></Pressable> : <View style={styles.pendingOrder}><Text style={styles.pendingOrderTitle}>Pending Order</Text><Text style={styles.muted}>{detail.checkout_reference.startsWith('CHK-') ? 'Awaiting approval' : 'Customer checkout'}</Text></View>}
+            {detail.upgrade && <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/subscription-upgrade', params: { id: String(detail.upgrade!.from_subscription_id) } })} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><Text style={styles.primaryText}>Continue upgrade payment</Text></Pressable>}
             {!detail.can_resume && detail.checkout_reference.startsWith('CHK-') ? <>
               <Pressable accessibilityRole="button" disabled={!detail.can_manage || busy} onPress={() => { setActionError(''); setPanel('approve'); }} style={({ pressed }) => [styles.primary, (pressed || !detail.can_manage || busy) && styles.pressed]}><Text style={styles.primaryText}>Approve Order</Text></Pressable>
               {!detail.can_manage && <Text style={styles.note}>Only subscription administrators can approve orders.</Text>}
@@ -125,11 +128,11 @@ export default function SubscriptionDetailsScreen() {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 42, backgroundColor: teal },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 42, backgroundColor: theme.main },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, color: '#fff', fontSize: 23, fontWeight: '600' },
+  headerTitle: { flex: 1, color: theme.onMain, fontSize: 23, fontWeight: '600' },
   scroll: { flex: 1, marginTop: -23, borderTopLeftRadius: 40, borderTopRightRadius: 85, backgroundColor: '#fff' },
   content: { flexGrow: 1, paddingTop: 20, gap: 22 },
   identity: { alignItems: 'center', gap: 8 },
@@ -149,12 +152,12 @@ const styles = StyleSheet.create({
   pendingOrderTitle: { fontSize: 18, fontWeight: '600', color: '#946319' },
   supportLink: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   success: { color: '#23703e', fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  supportLinkText: { color: '#00868c', textDecorationLine: 'underline', fontSize: 15 },
+  supportLinkText: { color: theme.buttonText ?? '#00868c', textDecorationLine: 'underline', fontSize: 15 },
   actions: { gap: 12, marginTop: 'auto', paddingTop: 4 },
-  primary: { backgroundColor: teal, borderRadius: 22, minHeight: 51, padding: 14, justifyContent: 'center', alignItems: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600', textAlign: 'center' },
-  secondary: { borderWidth: 1, borderColor: teal, borderRadius: 24, minHeight: 47, padding: 12, justifyContent: 'center', alignItems: 'center' },
-  secondaryText: { color: '#00868c', fontSize: 16, fontWeight: '500', textAlign: 'center' },
+  primary: { backgroundColor: theme.main, borderRadius: 22, minHeight: 51, padding: 14, justifyContent: 'center', alignItems: 'center' },
+  primaryText: { color: theme.buttonText ?? theme.onMain, fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  secondary: { borderWidth: 1, borderColor: theme.main, borderRadius: 24, minHeight: 47, padding: 12, justifyContent: 'center', alignItems: 'center' },
+  secondaryText: { color: theme.buttonText ?? '#00868c', fontSize: 16, fontWeight: '500', textAlign: 'center' },
   pressed: { opacity: 0.5 }, state: { paddingVertical: 60, gap: 20, alignItems: 'center' }, error: { color: '#b63b35', fontSize: 15, textAlign: 'center' },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 440, backgroundColor: '#fff', borderRadius: 22, padding: 24, gap: 20 },
