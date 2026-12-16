@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -12,15 +13,16 @@ import { subscriptionDate } from '../../services/subscriptions';
 
 type Tab = 'Invoices' | 'Payments';
 type Row = { id: number; title: string; amount: number; date: string; status: string; invoice?: Invoice; payment?: Payment };
-const teal = '#009fa5';
 
 export default function BillingScreen() {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('Invoices');
   return <View style={styles.screen}>
-    <StatusBar style="light" />
+    <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 14, paddingLeft: insets.left + 10, paddingRight: insets.right + 18 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back to More" onPress={() => router.canGoBack() ? router.back() : router.replace('/more')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor="#fff" /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back to More" onPress={() => router.canGoBack() ? router.back() : router.replace('/more')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor={theme.onMain} /></Pressable>
       <Text accessibilityRole="header" style={styles.title}>Billing &amp; Invoices</Text>
     </View>
     <View style={[styles.body, { paddingLeft: insets.left + 20, paddingRight: insets.right + 20, paddingBottom: insets.bottom + 18 }]}>
@@ -33,6 +35,8 @@ export default function BillingScreen() {
 }
 
 function BillingContent({ tab }: { tab: Tab }) {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const [rows, setRows] = useState<Row[]>([]);
   const [currency, setCurrency] = useState<Currency | null>(null);
   const [page, setPage] = useState(1);
@@ -114,16 +118,16 @@ function BillingContent({ tab }: { tab: Tab }) {
   return <View style={styles.content}>
     {error ? <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.retry}><Text style={styles.link}>Try again</Text></Pressable></View> : null}
     <FlatList data={rows} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.list} refreshing={loading && page === 1} onRefresh={() => { setPage(1); setRetry((value) => value + 1); }}
-      ListEmptyComponent={<View style={styles.empty}>{loading ? <ActivityIndicator color={teal} /> : <Text style={styles.muted}>{error ? 'Billing records unavailable.' : `No ${tab.toLowerCase()} found.`}</Text>}</View>}
+      ListEmptyComponent={<View style={styles.empty}>{loading ? <ActivityIndicator color={theme.main} /> : <Text style={styles.muted}>{error ? 'Billing records unavailable.' : `No ${tab.toLowerCase()} found.`}</Text>}</View>}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`View ${item.title}, ${item.status}`} onPress={() => { setSelected(item); setExportError(''); }} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <View style={styles.documentIcon}><SymbolView name={tab === 'Invoices' ? { ios: 'doc.text.fill', android: 'description', web: 'description' } : { ios: 'creditcard.fill', android: 'payments', web: 'payments' }} size={25} tintColor="#4e67be" /></View>
         <View style={styles.rowCopy}><Text style={styles.invoiceNumber}>{item.title}</Text><Text style={styles.summary}>{money(item.amount)} · {subscriptionDate(item.date)}</Text>{item.payment && <Text style={styles.paymentMethod}>{item.payment.payment_method}</Text>}</View>
         <View style={[styles.badge, item.status !== 'Paid' && styles.pendingBadge]}><Text style={[styles.status, item.status !== 'Paid' && styles.pendingText]}>{item.status}</Text></View>
         <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={21} tintColor="#485b68" />
       </Pressable>}
-      ListFooterComponent={page < lastPage ? <Pressable accessibilityRole="button" disabled={loading} onPress={() => { if (!loadingRef.current) { loadingRef.current = true; setPage((value) => value + 1); } }} style={styles.loadMore}>{loading ? <ActivityIndicator color={teal} /> : <Text style={styles.link}>Load more</Text>}</Pressable> : undefined} />
+      ListFooterComponent={page < lastPage ? <Pressable accessibilityRole="button" disabled={loading} onPress={() => { if (!loadingRef.current) { loadingRef.current = true; setPage((value) => value + 1); } }} style={styles.loadMore}>{loading ? <ActivityIndicator color={theme.main} /> : <Text style={styles.link}>Load more</Text>}</Pressable> : undefined} />
     {tab === 'Invoices' && <View style={styles.downloadSection}>
-      <View style={styles.downloadHint}><View style={styles.downloadIcon}><SymbolView name={{ ios: 'arrow.down.to.line', android: 'download', web: 'download' }} size={28} tintColor="#11b0af" /></View><Text style={styles.hintText}>Download your invoices{ '\n' }in PDF format.</Text></View>
+      <View style={styles.downloadHint}><View style={styles.downloadIcon}><SymbolView name={{ ios: 'arrow.down.to.line', android: 'download', web: 'download' }} size={28} tintColor={theme.focusIcon ?? '#11b0af'} /></View><Text style={styles.hintText}>Download your invoices{ '\n' }in PDF format.</Text></View>
       {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
       <Pressable accessibilityRole="button" disabled={downloading || !currency || rows.length === 0 || loading} onPress={() => download()} style={({ pressed }) => [styles.downloadButton, (pressed || downloading || !currency || rows.length === 0 || loading) && styles.pressed]}><Text style={styles.downloadText}>{downloading ? progress || 'Preparing PDF…' : 'Download All'}</Text></Pressable>
     </View>}
@@ -146,11 +150,11 @@ function BillingContent({ tab }: { tab: Tab }) {
   </View>;
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fff' }, header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 31, backgroundColor: teal }, back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, title: { color: '#fff', fontSize: 23, fontWeight: '500' },
-  body: { flex: 1, marginTop: -15, borderTopLeftRadius: 29, borderTopRightRadius: 29, backgroundColor: '#fff', paddingTop: 14 }, tabs: { backgroundColor: '#eef3f6', borderRadius: 22, flexDirection: 'row', marginBottom: 16 }, tab: { flex: 1, minHeight: 46, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', borderRadius: 21, borderBottomWidth: 2, borderBottomColor: 'transparent' }, selectedTab: { backgroundColor: '#fff', borderBottomColor: '#008e91', boxShadow: '0px 1px 5px #263b4510' }, tabText: { fontSize: 16, color: '#263b45' }, selectedText: { color: '#007b84', fontWeight: '600' },
+const createStyles = (theme: AppColors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#fff' }, header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 31, backgroundColor: theme.main }, back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, title: { color: theme.onMain, fontSize: 23, fontWeight: '500' },
+  body: { flex: 1, marginTop: -15, borderTopLeftRadius: 29, borderTopRightRadius: 29, backgroundColor: '#fff', paddingTop: 14 }, tabs: { backgroundColor: '#eef3f6', borderRadius: 22, flexDirection: 'row', marginBottom: 16 }, tab: { flex: 1, minHeight: 46, paddingVertical: 13, alignItems: 'center', justifyContent: 'center', borderRadius: 21, borderBottomWidth: 2, borderBottomColor: 'transparent' }, selectedTab: { backgroundColor: '#fff', borderBottomColor: '#008e91', boxShadow: '0px 1px 5px #263b4510' }, tabText: { fontSize: 16, color: theme.buttonText ?? '#263b45' }, selectedText: { color: theme.buttonText ?? '#007b84', fontWeight: '600' },
   content: { flex: 1 }, list: { paddingBottom: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 17, borderBottomWidth: 1, borderBottomColor: '#e9eff2' }, documentIcon: { width: 43, height: 43, borderRadius: 22, backgroundColor: '#edf2fc', alignItems: 'center', justifyContent: 'center' }, rowCopy: { flex: 1, minWidth: 0, gap: 5 }, invoiceNumber: { fontSize: 15, color: '#14222c', fontWeight: '600' }, summary: { fontSize: 12, color: '#43545e' }, paymentMethod: { color: '#72818b', fontSize: 12 }, badge: { paddingVertical: 5, paddingHorizontal: 9, borderRadius: 20, backgroundColor: '#e4f9e8', maxWidth: 92 }, status: { color: '#247142', fontSize: 12 }, pendingBadge: { backgroundColor: '#fff4dd' }, pendingText: { color: '#926820' },
-  downloadSection: { gap: 15, paddingTop: 16 }, downloadHint: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 15, backgroundColor: '#e3f9f9', padding: 14 }, downloadIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#d5f4f4' }, hintText: { flex: 1, color: '#25434d', fontSize: 14, lineHeight: 21 }, downloadButton: { minHeight: 48, borderWidth: 1, borderColor: '#009394', borderRadius: 18, padding: 13, alignItems: 'center', justifyContent: 'center' }, downloadText: { fontSize: 16, fontWeight: '600', color: '#00848b', textAlign: 'center' },
-  empty: { paddingVertical: 45, alignItems: 'center' }, muted: { fontSize: 14, color: '#72818b', lineHeight: 21 }, error: { color: '#b63b35', fontSize: 14 }, notice: { padding: 12, gap: 6 }, retry: { paddingVertical: 10 }, link: { color: '#008e91', fontSize: 16, fontWeight: '600' }, loadMore: { minHeight: 50, alignItems: 'center', justifyContent: 'center' }, pressed: { opacity: 0.5 },
+  downloadSection: { gap: 15, paddingTop: 16 }, downloadHint: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 15, backgroundColor: theme.focus ?? '#e3f9f9', padding: 14 }, downloadIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: theme.focus ?? '#d5f4f4' }, hintText: { flex: 1, color: '#25434d', fontSize: 14, lineHeight: 21 }, downloadButton: { minHeight: 48, borderWidth: 1, borderColor: theme.accent ?? '#009394', borderRadius: 18, padding: 13, alignItems: 'center', justifyContent: 'center' }, downloadText: { fontSize: 16, fontWeight: '600', color: theme.buttonText ?? '#00848b', textAlign: 'center' },
+  empty: { paddingVertical: 45, alignItems: 'center' }, muted: { fontSize: 14, color: '#72818b', lineHeight: 21 }, error: { color: '#b63b35', fontSize: 14 }, notice: { padding: 12, gap: 6 }, retry: { paddingVertical: 10 }, link: { color: theme.buttonText ?? '#008e91', fontSize: 16, fontWeight: '600' }, loadMore: { minHeight: 50, alignItems: 'center', justifyContent: 'center' }, pressed: { opacity: 0.5 },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 24 }, dialog: { width: '100%', maxWidth: 440, maxHeight: '85%', backgroundColor: '#fff', padding: 22, borderRadius: 22, gap: 14 }, dialogContent: { gap: 18 }, dialogTitle: { fontSize: 22, color: '#14222c', fontWeight: '600' }, fact: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', alignItems: 'center' }, factValue: { fontSize: 15, color: '#263b45', flexShrink: 1 }, paymentFact: { gap: 4 }, close: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

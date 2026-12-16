@@ -1,14 +1,14 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSubscriptions } from '@/hooks/use-subscriptions';
 import { SubscriptionStatus, subscriptionDate, subscriptionLabel, subscriptionPrice } from '../../services/subscriptions';
 
-const teal = '#009fa5';
 const icon = (ios: string, material: string) => ({ ios, android: material, web: material } as SymbolViewProps['name']);
 type Filter = SubscriptionStatus | 'all';
 const filters: { label: string; value: Filter }[] = [{ label: 'All', value: 'all' }, { label: 'Active', value: 'active' }, { label: 'Pending', value: 'pending' }, { label: 'Inactive', value: 'inactive' }];
@@ -19,6 +19,8 @@ const themes = [
 ];
 
 export default function SubscriptionsScreen() {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -32,10 +34,10 @@ export default function SubscriptionsScreen() {
   const count = (value: Filter) => value === 'all' ? Object.values(pages).reduce((sum, page) => sum + (page?.total || 0), 0) : pages[value]?.total || 0;
 
   return <View style={styles.screen}>
-    <StatusBar style="light" />
+    <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 20, paddingLeft: insets.left + 24, paddingRight: insets.right + 18 }]}>
       <Text accessibilityRole="header" style={styles.title}>Subscriptions</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Filter subscriptions" onPress={() => setFilterOpen(true)} style={styles.iconButton}><SymbolView name={icon('line.3.horizontal.decrease', 'filter_alt')} size={29} tintColor="#fff" /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Filter subscriptions" onPress={() => setFilterOpen(true)} style={styles.iconButton}><SymbolView name={icon('line.3.horizontal.decrease', 'filter_alt')} size={29} tintColor={theme.onMain} /></Pressable>
     </View>
     <View style={[styles.body, { paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }]}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filters}>
@@ -48,7 +50,7 @@ export default function SubscriptionsScreen() {
       </View>
       {error ? <View accessibilityRole="alert" style={styles.notice}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={records.length ? () => loadMore(filter) : refresh} style={styles.retry}><Text style={styles.link}>Try again</Text></Pressable></View> : null}
       <FlatList data={records} keyExtractor={(record) => String(record.id)} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshing={loading} onRefresh={refresh}
-        ListEmptyComponent={<View style={styles.empty}>{loading ? <ActivityIndicator color={teal} /> : <Text style={styles.muted}>{error ? 'Subscriptions unavailable.' : 'No subscriptions found.'}</Text>}</View>}
+        ListEmptyComponent={<View style={styles.empty}>{loading ? <ActivityIndicator color={theme.main} /> : <Text style={styles.muted}>{error ? 'Subscriptions unavailable.' : 'No subscriptions found.'}</Text>}</View>}
         renderItem={({ item }) => {
           const theme = themes[item.id % themes.length];
           const label = subscriptionLabel(item);
@@ -63,33 +65,33 @@ export default function SubscriptionsScreen() {
             <SymbolView name={icon('chevron.right', 'chevron_right')} size={23} tintColor="#46555e" />
           </Pressable>;
         }}
-        ListFooterComponent={hasMore ? <Pressable accessibilityRole="button" disabled={moreLoading || loading} onPress={() => loadMore(filter)} style={styles.loadMore}>{moreLoading ? <ActivityIndicator color={teal} /> : <Text style={styles.link}>Load more subscriptions</Text>}</Pressable> : undefined} />
+        ListFooterComponent={hasMore ? <Pressable accessibilityRole="button" disabled={moreLoading || loading} onPress={() => loadMore(filter)} style={styles.loadMore}>{moreLoading ? <ActivityIndicator color={theme.main} /> : <Text style={styles.link}>Load more subscriptions</Text>}</Pressable> : undefined} />
     </View>
     <View style={[styles.navigation, { paddingBottom: insets.bottom + 9, paddingLeft: insets.left, paddingRight: insets.right }]}>
       {[
         { label: 'Home', symbol: icon('house', 'home'), action: () => router.replace('/dashboard') },
         { label: 'Subscriptions', symbol: icon('calendar', 'event'), action: () => {} },
-        { label: 'Customers', symbol: icon('person', 'person_outline'), action: () => Alert.alert('Customers', 'Customers is not available in the mobile app yet.') },
+        { label: 'Customers', symbol: icon('person', 'person_outline'), action: () => router.replace('/customers') },
         { label: 'More', symbol: icon('line.3.horizontal', 'menu'), action: () => router.replace('/more') },
-      ].map((tab) => <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'Subscriptions' }} onPress={tab.action} style={styles.tab}><SymbolView name={tab.symbol} size={25} tintColor={tab.label === 'Subscriptions' ? teal : '#5d6872'} /><Text style={[styles.tabLabel, tab.label === 'Subscriptions' && styles.link]}>{tab.label}</Text></Pressable>)}
+      ].map((tab) => <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'Subscriptions' }} onPress={tab.action} style={styles.tab}><SymbolView name={tab.symbol} size={25} tintColor={tab.label === 'Subscriptions' ? theme.main : '#5d6872'} /><Text style={[styles.tabLabel, tab.label === 'Subscriptions' && styles.link]}>{tab.label}</Text></Pressable>)}
     </View>
     <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}><View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}><Text accessibilityRole="header" style={styles.dialogTitle}>Filter subscriptions</Text>{filters.map((option) => <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: filter === option.value }} onPress={() => { setFilter(option.value); setFilterOpen(false); }} style={styles.filterOption}><Text style={[styles.optionText, filter === option.value && styles.link]}>{option.label} ({count(option.value)})</Text>{filter === option.value && <Text style={styles.link}>✓</Text>}</Pressable>)}<Pressable accessibilityRole="button" onPress={() => setFilterOpen(false)} style={styles.close}><Text style={styles.selectedText}>Close</Text></Pressable></View></View></Modal>
 
   </View>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' },
-  header: { backgroundColor: teal, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 32 },
-  title: { color: '#fff', fontSize: 25, fontWeight: '600' },
+  header: { backgroundColor: theme.main, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 32 },
+  title: { color: theme.onMain, fontSize: 25, fontWeight: '600' },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, backgroundColor: '#fff', marginTop: -14, borderTopLeftRadius: 40, borderTopRightRadius: 8, paddingTop: 25 },
   filterScroll: { flexGrow: 0, flexShrink: 0, marginBottom: 20 },
   filters: { flexDirection: 'row', gap: 8, flexGrow: 1 },
   chip: { flexGrow: 1, minHeight: 43, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 24, backgroundColor: '#f0f3f5', alignItems: 'center', justifyContent: 'center' },
-  selectedChip: { backgroundColor: '#00ad9f', boxShadow: '0px 2px 5px #009fa52a' },
-  chipText: { fontSize: 14, color: '#28353d', textAlign: 'center' },
-  selectedText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  selectedChip: { backgroundColor: theme.accent ?? '#00ad9f', boxShadow: '0px 2px 5px #009fa52a' },
+  chipText: { fontSize: 14, color: theme.buttonText ?? '#28353d', textAlign: 'center' },
+  selectedText: { color: theme.buttonText ?? theme.onMain, fontWeight: '600', fontSize: 15 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 15, backgroundColor: '#f0f5fa', borderRadius: 24, minHeight: 49, marginBottom: 14 },
   searchInput: { flex: 1, minWidth: 0, fontSize: 16, color: '#26343e', paddingVertical: 12 },
   list: { flexGrow: 1, paddingBottom: 12 },
@@ -104,12 +106,12 @@ const styles = StyleSheet.create({
   business: { color: '#34444e', fontSize: 15 }, price: { color: '#14222c', fontWeight: '500', fontSize: 16 }, date: { color: '#77848d', fontSize: 13, marginTop: 2 },
   pressed: { opacity: 0.55 }, empty: { paddingVertical: 45, alignItems: 'center' },
   muted: { color: '#72818b', fontSize: 14 }, notice: { padding: 12, gap: 6 }, error: { color: '#b63b35', fontSize: 14 },
-  retry: { paddingVertical: 10 }, link: { color: '#008e91', fontWeight: '600' }, loadMore: { padding: 18, alignItems: 'center', minHeight: 54 },
+  retry: { paddingVertical: 10 }, link: { color: theme.buttonText ?? '#008e91', fontWeight: '600' }, loadMore: { padding: 18, alignItems: 'center', minHeight: 54 },
   navigation: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#e7edef', paddingTop: 12, backgroundColor: '#fff' },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, gap: 5 }, tabLabel: { fontSize: 11, color: '#5d6872' },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, gap: 5 }, tabLabel: { fontSize: 11, color: theme.buttonText ?? '#5d6872' },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 440, maxHeight: '85%', backgroundColor: '#fff', borderRadius: 22, padding: 24, gap: 18 },
   dialogTitle: { fontSize: 22, color: '#14222c', fontWeight: '600', marginBottom: 16 },
-  filterOption: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#eef2f4' }, optionText: { color: '#34444e', fontSize: 16 },
-  close: { alignItems: 'center', backgroundColor: teal, borderRadius: 12, padding: 14 },
+  filterOption: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#eef2f4' }, optionText: { color: theme.buttonText ?? '#34444e', fontSize: 16 },
+  close: { alignItems: 'center', backgroundColor: theme.main, borderRadius: 12, padding: 14 },
 });

@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles } from '@/hooks/use-app-colors';
 import { Image } from 'expo-image';
 import { Link, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -36,10 +37,10 @@ const fields: { name: Field; label: string; input: TextInputProps }[] = [
   { name: 'password', label: 'Password', input: { autoComplete: 'new-password', maxLength: 128 } },
 ];
 
-const ink = '#0d1627';
 const secondary = '#4b5b73';
 
 export default function SignUpScreen() {
+  const styles = useAppStyles(createStyles);
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
   const [values, setValues] = useState(initialValues);
@@ -351,7 +352,7 @@ export default function SignUpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fcfdfd' },
   keyboard: { flex: 1 },
   scroll: { flexGrow: 1, alignItems: 'center' },
@@ -360,7 +361,7 @@ const styles = StyleSheet.create({
   },
   brand: { alignItems: 'center', marginBottom: 32 },
   companyLogo: { width: 220, maxWidth: '100%', height: 95 },
-  title: { color: ink, textAlign: 'center', fontSize: 27, fontWeight: '800', lineHeight: 33 },
+  title: { color: '#0d1627', textAlign: 'center', fontSize: 27, fontWeight: '800', lineHeight: 33 },
   intro: { color: secondary, textAlign: 'center', fontSize: 16, lineHeight: 23, marginBottom: 24 },
   fields: { gap: 12 },
   field: {
@@ -369,11 +370,11 @@ const styles = StyleSheet.create({
   },
   fieldIcon: { width: 19, height: 19, marginHorizontal: 14 },
   icon: { width: 19, height: 19 },
-  input: { flex: 1, minWidth: 0, minHeight: 50, paddingVertical: 0, paddingRight: 10, color: ink, fontSize: 15 },
+  input: { flex: 1, minWidth: 0, minHeight: 50, paddingVertical: 0, paddingRight: 10, color: '#0d1627', fontSize: 15 },
   visibility: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   dividerText: { color: secondary, fontSize: 13 },
-  submit: { marginTop: 6, minHeight: 46, borderRadius: 16, backgroundColor: '#00a6ad', alignItems: 'center', justifyContent: 'center' },
-  submitText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  submit: { marginTop: 6, minHeight: 46, borderRadius: 16, backgroundColor: theme.accent ?? '#00a6ad', alignItems: 'center', justifyContent: 'center' },
+  submitText: { color: theme.buttonText ?? theme.onMain, fontSize: 16, fontWeight: '700' },
   divider: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
   line: { flex: 1, height: 1, backgroundColor: '#dce5e7' },
   providers: { marginTop: 10, gap: 8 },
@@ -382,9 +383,9 @@ const styles = StyleSheet.create({
     borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
   },
   providerIcon: { position: 'absolute', left: 20, width: 20, height: 20 },
-  providerText: { color: ink, flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  footer: { marginTop: 22, color: ink, textAlign: 'center', fontSize: 14, lineHeight: 21 },
-  link: { color: '#176672', fontWeight: '700' },
+  providerText: { color: theme.buttonText ?? '#0d1627', flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  footer: { marginTop: 22, color: '#0d1627', textAlign: 'center', fontSize: 14, lineHeight: 21 },
+  link: { color: theme.link ?? '#176672', fontWeight: '700' },
   message: { color: '#b42318', fontSize: 14, marginBottom: 16 },
   invalid: { borderColor: '#b42318' },
   terms: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 16, marginBottom: 8, gap: 12 },
@@ -392,7 +393,7 @@ const styles = StyleSheet.create({
     width: 18, height: 18, marginTop: 3, borderWidth: 1, borderColor: '#bdccd0', borderRadius: 4,
     alignItems: 'center', justifyContent: 'center',
   },
-  checked: { backgroundColor: '#008c91', borderColor: '#008c91' },
+  checked: { backgroundColor: theme.accent ?? '#008c91', borderColor: theme.accent ?? '#008c91' },
   checkIcon: { width: 12, height: 12 },
   termsText: { flex: 1, color: secondary, fontSize: 14, lineHeight: 21 },
   success: { color: '#18794e', fontSize: 14, marginBottom: 16 },

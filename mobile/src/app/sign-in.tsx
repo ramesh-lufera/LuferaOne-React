@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles } from '@/hooks/use-app-colors';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -21,10 +22,10 @@ const icons = {
   waves: require('@/assets/images/sign-in/waves.svg'),
 };
 
-const ink = '#0d1627';
 const secondary = '#4b5b73';
 
 export default function SignInScreen() {
+  const styles = useAppStyles(createStyles);
   const router = useRouter();
   const { bottom } = useSafeAreaInsets();
   const [email, setEmail] = useState('');
@@ -244,7 +245,7 @@ export default function SignInScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fcfdfd' },
   keyboard: { flex: 1 },
   scroll: { flexGrow: 1, alignItems: 'center' },
@@ -253,7 +254,7 @@ const styles = StyleSheet.create({
   },
   brand: { alignItems: 'center', marginBottom: 32 },
   companyLogo: { width: 220, maxWidth: '100%', height: 95 },
-  title: { color: ink, textAlign: 'center', fontSize: 27, fontWeight: '800', lineHeight: 33 },
+  title: { color: '#0d1627', textAlign: 'center', fontSize: 27, fontWeight: '800', lineHeight: 33 },
   intro: { color: secondary, textAlign: 'center', fontSize: 16, lineHeight: 23, marginBottom: 24 },
   field: {
     minHeight: 52, flexDirection: 'row', alignItems: 'center',
@@ -263,11 +264,11 @@ const styles = StyleSheet.create({
   passwordField: { marginBottom: 14 },
   fieldIcon: { width: 19, height: 19, marginHorizontal: 14 },
   icon: { width: 19, height: 19 },
-  input: { flex: 1, minWidth: 0, minHeight: 50, paddingVertical: 0, paddingRight: 10, color: ink, fontSize: 15 },
+  input: { flex: 1, minWidth: 0, minHeight: 50, paddingVertical: 0, paddingRight: 10, color: '#0d1627', fontSize: 15 },
   visibility: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   body: { color: secondary, fontSize: 13 },
-  submit: { marginTop: 6, minHeight: 46, borderRadius: 16, backgroundColor: '#00a6ad', alignItems: 'center', justifyContent: 'center' },
-  submitText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  submit: { marginTop: 6, minHeight: 46, borderRadius: 16, backgroundColor: theme.accent ?? '#00a6ad', alignItems: 'center', justifyContent: 'center' },
+  submitText: { color: theme.buttonText ?? theme.onMain, fontSize: 16, fontWeight: '700' },
   divider: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
   line: { flex: 1, height: 1, backgroundColor: '#dce5e7' },
   providers: { marginTop: 10, gap: 8 },
@@ -276,9 +277,9 @@ const styles = StyleSheet.create({
     borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
   },
   providerIcon: { position: 'absolute', left: 20, width: 20, height: 20 },
-  providerText: { color: ink, flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  footer: { marginTop: 22, color: ink, textAlign: 'center', fontSize: 14, lineHeight: 21 },
-  signUp: { color: '#176672', fontWeight: '700' },
+  providerText: { color: theme.buttonText ?? '#0d1627', flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  footer: { marginTop: 22, color: '#0d1627', textAlign: 'center', fontSize: 14, lineHeight: 21 },
+  signUp: { color: theme.link ?? '#176672', fontWeight: '700' },
   message: { color: '#b42318', fontSize: 14, marginBottom: 16 },
   waves: { position: 'absolute', bottom: 0, left: 0, right: 0 },
 });

@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -6,9 +7,10 @@ import { SubscriptionDetail, subscriptionRequest } from '../../services/subscrip
 import { newPaymentReference, PaymentMethod, paymentValidation, recordSubscriptionPayment } from '../../services/subscriptionPayments';
 
 type Props = { subscriptionId: number; method: PaymentMethod; onClose: () => void; onSaved: () => void };
-const teal = '#009fa5';
 
 export function SubscriptionPaymentModal({ subscriptionId, method, onClose, onSaved }: Props) {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const [invoice, setInvoice] = useState<SubscriptionDetail | null>(null);
   const [invoiceError, setInvoiceError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -53,7 +55,7 @@ export function SubscriptionPaymentModal({ subscriptionId, method, onClose, onSa
       <View accessibilityViewIsModal style={styles.dialog}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.fields}>
           <Text accessibilityRole="header" style={styles.title}>Record Payment</Text>
-          {invoiceError ? <View><Text accessibilityRole="alert" style={styles.error}>{invoiceError}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.close}><Text style={styles.link}>Try again</Text></Pressable></View> : !invoice ? <ActivityIndicator color={teal} /> : null}
+          {invoiceError ? <View><Text accessibilityRole="alert" style={styles.error}>{invoiceError}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.close}><Text style={styles.link}>Try again</Text></Pressable></View> : !invoice ? <ActivityIndicator color={theme.main} /> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           <Text style={styles.label}>Invoice No.</Text><Text style={styles.readonly}>{invoice?.invoice_number || (!invoice ? 'Loading invoice…' : 'Not issued')}</Text>
           <Text style={styles.label}>Payment Method</Text><Text style={styles.readonly}>{method}</Text>
@@ -70,12 +72,12 @@ export function SubscriptionPaymentModal({ subscriptionId, method, onClose, onSa
     </KeyboardAvoidingView>
   </Modal>;
 }
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 440, maxHeight: '90%', backgroundColor: '#fff', padding: 22, borderRadius: 22, gap: 20 },
   fields: { gap: 12 }, title: { fontSize: 23, fontWeight: '600', color: '#14222c', marginBottom: 5 },
   label: { fontSize: 15, color: '#40545d', fontWeight: '500' }, readonly: { color: '#33454e', fontSize: 16, backgroundColor: '#f1f5f8', padding: 12, borderRadius: 10 },
   input: { minHeight: 48, borderWidth: 1, borderColor: '#d9e3e8', borderRadius: 10, padding: 12, fontSize: 16, color: '#14222c' }, remarks: { minHeight: 90, textAlignVertical: 'top' },
-  buttons: { flexDirection: 'row', gap: 12 }, close: { padding: 14, minHeight: 48, justifyContent: 'center' }, link: { color: teal, fontSize: 16, fontWeight: '600' },
-  primary: { flex: 1, backgroundColor: teal, padding: 14, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, white: { color: '#fff', fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 }, error: { color: '#b63b35', fontSize: 15 },
+  buttons: { flexDirection: 'row', gap: 12 }, close: { padding: 14, minHeight: 48, justifyContent: 'center' }, link: { color: theme.buttonText ?? theme.main, fontSize: 16, fontWeight: '600' },
+  primary: { flex: 1, backgroundColor: theme.main, padding: 14, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, white: { color: theme.buttonText ?? theme.onMain, fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 }, error: { color: '#b63b35', fontSize: 15 },
 });

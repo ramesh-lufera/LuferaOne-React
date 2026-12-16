@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { Image } from 'expo-image';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -10,8 +11,6 @@ import { useCurrentUser } from '@/hooks/use-current-user';
 import { billingMoney, billingRequest, type BillingPage, type Currency, type Payment } from '../../../services/billing';
 import { subscriptionDate, subscriptionRequest, type SubscriptionPage } from '../../../services/subscriptions';
 
-const teal = '#009fa5';
-const ink = '#14222c';
 const background = '#f6fafb';
 const headerWave = require('@/assets/images/dashboard-wave.svg');
 
@@ -55,6 +54,8 @@ const subscriptionStatuses: { key: 'subscriptions' | 'pending' | 'inactive'; lab
 ];
 
 export default function DashboardScreen() {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const { user, initials } = useCurrentUser();
   const [values, setValues] = useState<Partial<Record<Metric, string>>>({});
@@ -125,15 +126,15 @@ export default function DashboardScreen() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar style="light" />
+      <StatusBar style={theme.status} />
       <View style={[styles.header, { paddingTop: insets.top, paddingLeft: insets.left + 20, paddingRight: insets.right + 20 }]}>
         <Link href="/more" asChild>
           <Pressable accessibilityLabel="Open menu" style={styles.menu}>
-            <SymbolView name={menuIcon} size={27} tintColor="#fff" />
+            <SymbolView name={menuIcon} size={27} tintColor={theme.onMain} />
           </Pressable>
         </Link>
         <View style={styles.headerRight}>
-          <SymbolView name={bellIcon} size={23} tintColor="#e4fcfb" />
+          <SymbolView name={bellIcon} size={23} tintColor={theme.onMain} />
           <Link href="/profile" asChild>
             <Pressable accessibilityRole="button" accessibilityLabel="Open my profile" hitSlop={8} style={styles.avatar}>
               <Text style={styles.avatarText}>{initials}</Text>
@@ -181,7 +182,7 @@ export default function DashboardScreen() {
           {renewals?.map(({ id, title, expiresAt }) => (
             <View key={id} style={styles.renewal}>
               <View style={styles.renewalIcon}>
-                <SymbolView name={renewalIcon} size={20} tintColor="#1183b3" />
+                <SymbolView name={renewalIcon} size={20} tintColor={theme.focusIcon ?? '#1183b3'} />
               </View>
               <View style={styles.renewalCopy}>
                 <Text style={styles.renewalTitle}>{title}</Text>
@@ -203,7 +204,7 @@ export default function DashboardScreen() {
           {recentPayments?.rows.map((payment) => (
             <View key={payment.id} style={styles.renewal}>
               <View style={styles.renewalIcon}>
-                <SymbolView name={paymentIcon} size={20} tintColor="#1183b3" />
+                <SymbolView name={paymentIcon} size={20} tintColor={theme.focusIcon ?? '#1183b3'} />
               </View>
               <View style={styles.renewalCopy}>
                 <Text style={styles.renewalTitle}>{payment.invoice_number || payment.reference}</Text>
@@ -221,7 +222,7 @@ export default function DashboardScreen() {
           {subscriptionStatuses.map(({ key, label, icon }) => (
             <View key={key} style={styles.renewal}>
               <View style={styles.renewalIcon}>
-                <SymbolView name={icon} size={20} tintColor="#1183b3" />
+                <SymbolView name={icon} size={20} tintColor={theme.focusIcon ?? '#1183b3'} />
               </View>
               <View style={styles.renewalCopy}>
                 <Text style={styles.renewalTitle}>{label}</Text>
@@ -239,13 +240,13 @@ export default function DashboardScreen() {
           const active = label === 'Home';
           const item = (
             <>
-              <SymbolView name={icon} size={22} tintColor={active ? teal : '#5d6872'} />
+              <SymbolView name={icon} size={22} tintColor={active ? theme.main : '#5d6872'} />
               <Text style={[styles.navLabel, active && styles.activeLabel]}>{label}</Text>
             </>
           );
 
-          return label === 'More' || label === 'Subscriptions' ? (
-            <Link key={label} href={label === 'Subscriptions' ? '/subscriptions' : '/more'} asChild>
+          return label === 'More' || label === 'Subscriptions' || label === 'Customers' ? (
+            <Link key={label} href={label === 'Customers' ? '/customers' : label === 'Subscriptions' ? '/subscriptions' : '/more'} asChild>
               <Pressable style={styles.navItem}>{item}</Pressable>
             </Link>
           ) : (
@@ -257,17 +258,17 @@ export default function DashboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: background },
   header: {
-    minHeight: 90, paddingBottom: 22, backgroundColor: teal, flexDirection: 'row',
+    minHeight: 90, paddingBottom: 22, backgroundColor: theme.main, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'space-between',
   },
   menu: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 20 },
   avatar: {
     width: 35, height: 35, borderRadius: 18, alignItems: 'center',
-    justifyContent: 'center', backgroundColor: '#67cdcc',
+    justifyContent: 'center', backgroundColor: theme.focus ?? '#67cdcc',
   },
   avatarText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   wave: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 26 },
@@ -285,26 +286,26 @@ const styles = StyleSheet.create({
   },
   metricIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   metricLabel: { color: '#26343e', fontSize: 13, textAlign: 'center' },
-  metricValue: { color: ink, fontSize: 23, fontWeight: '700', textAlign: 'center' },
+  metricValue: { color: '#14222c', fontSize: 23, fontWeight: '700', textAlign: 'center' },
   renewals: {
     borderRadius: 16, padding: 13, gap: 10, backgroundColor: '#fff',
     borderWidth: 1, borderColor: '#edf3f5', boxShadow: '0px 2px 5px #1538450b',
   },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  sectionTitle: { color: ink, fontSize: 17, fontWeight: '800', flexShrink: 1 },
-  viewAll: { color: '#167798', fontSize: 13, fontWeight: '600' },
+  sectionTitle: { color: '#14222c', fontSize: 17, fontWeight: '800', flexShrink: 1 },
+  viewAll: { color: theme.buttonText ?? '#167798', fontSize: 13, fontWeight: '600' },
   renewal: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
   renewalIcon: {
-    width: 36, height: 36, borderRadius: 12, backgroundColor: '#e4f8fa',
+    width: 36, height: 36, borderRadius: 12, backgroundColor: theme.focus ?? '#e4f8fa',
     alignItems: 'center', justifyContent: 'center',
   },
   renewalCopy: { flex: 1, gap: 2 },
-  renewalTitle: { color: ink, fontSize: 14, fontWeight: '700' },
+  renewalTitle: { color: '#14222c', fontSize: 14, fontWeight: '700' },
   renewalDate: { color: '#50616d', fontSize: 13 },
   navigation: {
     flexDirection: 'row', backgroundColor: '#fff', borderTopColor: '#e6eef1', borderTopWidth: 1, paddingTop: 8,
   },
   navItem: { flex: 1, minWidth: 0, minHeight: 45, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  navLabel: { fontSize: 11, color: '#52616c', textAlign: 'center' },
-  activeLabel: { color: '#008b91', fontWeight: '700' },
+  navLabel: { fontSize: 11, color: theme.buttonText ?? '#52616c', textAlign: 'center' },
+  activeLabel: { color: theme.buttonText ?? '#008b91', fontWeight: '700' },
 });

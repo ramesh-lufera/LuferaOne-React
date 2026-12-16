@@ -1,17 +1,20 @@
 import { useMemo, useRef } from 'react';
 import { WebView } from 'react-native-webview';
 
+import type { AppColors } from '@/hooks/use-app-colors';
+
 type Props = {
+  theme: AppColors;
   content: string; title: string; editing?: boolean;
   onSave?: (content: string) => Promise<{ content?: string; error?: string }>;
   onOpenLink?: (url: string) => Promise<void>;
   dom?: import('expo/dom').DOMProps;
 };
 
-function documentHtml(content: string, title: string, editing: boolean) {
+function documentHtml(content: string, title: string, editing: boolean, theme: Partial<AppColors> = {}) {
   const data = JSON.stringify({ content, title, editing }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5"><style>
-    *{box-sizing:border-box}body{margin:0;padding:20px;background:#fafafd;color:#263d49;font:16px/1.65 system-ui,sans-serif}button,input,select{font:inherit}button,select{min-height:44px;border:1px solid #d7e4e7;border-radius:9px;background:#fff;color:#263d49;padding:8px 12px}button:disabled{opacity:.5}.toolbar{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}.paper{padding:20px;border:1px solid #e2e9ec;border-radius:14px;background:#fff;overflow-wrap:anywhere;min-height:100px}.editor{min-height:350px;outline:none}.editor:empty:before{content:attr(data-placeholder);color:#7b8e98}h1,h2,h3,h4,h5,h6{line-height:1.3;color:#14222c}p{margin:0 0 1em}a{color:#00868c;text-decoration:underline}pre{white-space:pre-wrap}blockquote{border-left:3px solid #009fa5;padding-left:16px;margin-left:0}.ql-align-center{text-align:center}.ql-align-right{text-align:right}.ql-align-justify{text-align:justify}${Array.from({length:8},(_,i)=>`.ql-indent-${i+1}{padding-left:${(i+1)*2}em}`).join('')}li[data-list=bullet]{list-style-type:disc}li[data-list=ordered]{list-style-type:decimal}#save{background:#009fa5;color:white;border:0;margin-top:18px;min-width:150px;font-weight:600}#error{color:#b63b35}#message{color:#007b60}#link-box{margin-bottom:14px}#link-box input{width:100%;padding:10px;border:1px solid #cddde1;border-radius:8px;margin-bottom:8px}[hidden]{display:none!important}
+    *{box-sizing:border-box}body{margin:0;padding:20px;background:#fafafd;color:#263d49;font:16px/1.65 system-ui,sans-serif}button,input,select{font:inherit}button,select{min-height:44px;border:1px solid #d7e4e7;border-radius:9px;background:#fff;color:#263d49;padding:8px 12px}button{color:${theme.buttonText ?? '#263d49'}}button:disabled{opacity:.5}.toolbar{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}.paper{padding:20px;border:1px solid #e2e9ec;border-radius:14px;background:#fff;overflow-wrap:anywhere;min-height:100px}.editor{min-height:350px;outline:none}.editor:empty:before{content:attr(data-placeholder);color:#7b8e98}h1,h2,h3,h4,h5,h6{line-height:1.3;color:#14222c}p{margin:0 0 1em}a{color:${theme.link ?? '#00868c'};text-decoration:underline}pre{white-space:pre-wrap}blockquote{border-left:3px solid ${theme.main ?? '#009fa5'};padding-left:16px;margin-left:0}.ql-align-center{text-align:center}.ql-align-right{text-align:right}.ql-align-justify{text-align:justify}${Array.from({length:8},(_,i)=>`.ql-indent-${i+1}{padding-left:${(i+1)*2}em}`).join('')}li[data-list=bullet]{list-style-type:disc}li[data-list=ordered]{list-style-type:decimal}#save{background:${theme.main ?? '#009fa5'};color:${theme.buttonText ?? theme.onMain ?? '#ffffff'};border:0;margin-top:18px;min-width:150px;font-weight:600}#error{color:#b63b35}#message{color:#007b60}#link-box{margin-bottom:14px}#link-box input{width:100%;padding:10px;border:1px solid #cddde1;border-radius:8px;margin-bottom:8px}[hidden]{display:none!important}
   </style></head><body>
   <div id="tools" hidden><div class="toolbar" role="toolbar" aria-label="Content formatting">
     <select id="heading" aria-label="Text style"><option value="p">Paragraph</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option></select>
@@ -56,10 +59,10 @@ function documentHtml(content: string, title: string, editing: boolean) {
   })();</script></body></html>`;
 }
 
-export default function LegalPolicyContent({ content, title, editing = false, onSave, onOpenLink }: Props) {
+export default function LegalPolicyContent({ theme, content, title, editing = false, onSave, onOpenLink }: Props) {
   const view = useRef<WebView<object>>(null);
   const saving = useRef(false);
-  const html = useMemo(() => documentHtml(content, title, editing), [content, title, editing]);
+  const html = useMemo(() => documentHtml(content, title, editing, theme), [content, title, editing, theme]);
   return <WebView<object> ref={view} source={{ html }} style={{ flex: 1, backgroundColor: '#fafafd' }} originWhitelist={['*']} keyboardDisplayRequiresUserAction={false} onShouldStartLoadWithRequest={request => {
     if (request.url === 'about:blank') return true;
     if (/^(https?:[/][/]|mailto:)/i.test(request.url)) onOpenLink?.(request.url).catch(() => {});

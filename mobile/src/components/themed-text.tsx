@@ -1,3 +1,4 @@
+import { useAppColors, readable } from '@/hooks/use-app-colors';
 import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
 
 import { Fonts, ThemeColor } from '@/constants/theme';
@@ -10,8 +11,9 @@ export type ThemedTextProps = TextProps & {
 
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
+  const { accent } = useAppColors();
 
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], type === 'linkPrimary' && accent ? { color: readable(accent, theme.background) } : null, style]} {...rest} />;
 }
 
 const styles = StyleSheet.create({

@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -11,11 +12,11 @@ import { SubscriptionPaymentModal } from '@/components/subscription-payment-moda
 import { paymentMethods, type PaymentMethod } from '../../services/subscriptionPayments';
 
 type ManageDetail = SubscriptionDetail;
-const teal = '#009fa5';
-const previewNotice = () => Alert.alert('Change Plan', 'Plan upgrades are not available in the mobile app yet.');
 const renewNotice = () => Alert.alert('Renew Subscription', 'Renewal is not available yet, just as in the web app.');
 
 export default function ManageSubscriptionScreen() {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState<ManageDetail | null>(null);
@@ -57,28 +58,28 @@ export default function ManageSubscriptionScreen() {
   }
   const canReview = !!detail?.can_manage && detail.stored_status !== 'cancelled' && detail.checkout_reference.startsWith('CHK-');
   return <View style={styles.screen}>
-    <StatusBar style="light" />
+    <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 14, paddingLeft: insets.left + 12, paddingRight: insets.right + 18 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back to subscription details" onPress={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/subscription-details', params: { id } })} style={styles.back}>
-        <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={26} tintColor="#fff" />
+        <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={26} tintColor={theme.onMain} />
       </Pressable>
       <Text accessibilityRole="header" style={styles.title}>Manage Subscription</Text>
     </View>
     <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: insets.bottom + 24 }]}>
-      {error ? <View accessibilityRole="alert" style={styles.state}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.primary}><Text style={styles.buttonText}>Try again</Text></Pressable></View> : !detail ? <View style={styles.state}><ActivityIndicator color={teal} /><Text style={styles.subtitle}>Loading subscription…</Text></View> : <>
+      {error ? <View accessibilityRole="alert" style={styles.state}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.primary}><Text style={styles.buttonText}>Try again</Text></Pressable></View> : !detail ? <View style={styles.state}><ActivityIndicator color={theme.main} /><Text style={styles.subtitle}>Loading subscription…</Text></View> : <>
         <View style={styles.section}>
           <View style={styles.heading}><Text accessibilityRole="header" style={styles.sectionTitle}>Change Plan</Text><Text style={styles.subtitle}>Upgrade your plan</Text></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Choose a subscription plan" onPress={previewNotice} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Choose a subscription plan" disabled={busy || detail.status !== 'active'} onPress={() => router.push({ pathname: '/subscription-upgrade', params: { id: String(detail.id) } })} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
             <View style={styles.planIcon}><SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} size={41} tintColor="#09a9e1" /></View>
             <View style={styles.copy}><Text style={styles.planName}>{detail.name}</Text><Text style={styles.price}>{subscriptionPrice(detail)}</Text></View>
             <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={25} tintColor="#20343e" />
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={previewNotice} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><Text style={styles.buttonText}>Change Plan</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Choose a subscription plan" disabled={busy || detail.status !== 'active'} onPress={() => router.push({ pathname: '/subscription-upgrade', params: { id: String(detail.id) } })} style={({ pressed }) => [styles.card, pressed && styles.pressed]}> 
         </View>
         <View style={styles.divider} />
         <View style={styles.renewalCard}>
           <View style={styles.renewalHeading}>
-            <View style={styles.renewalIcon}><SymbolView name={{ ios: 'arrow.clockwise', android: 'autorenew', web: 'autorenew' }} size={27} tintColor="#008c83" /></View>
+            <View style={styles.renewalIcon}><SymbolView name={{ ios: 'arrow.clockwise', android: 'autorenew', web: 'autorenew' }} size={27} tintColor={theme.accent ?? '#008c83'} /></View>
             <View style={styles.copy}>
               <Text style={styles.renewalEyebrow}>KEEP YOUR PLAN GOING</Text>
               <Text accessibilityRole="header" style={styles.renewalTitle}>Renew Subscription</Text>
@@ -92,7 +93,7 @@ export default function ManageSubscriptionScreen() {
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Renew subscription" onPress={renewNotice} style={({ pressed }) => [styles.renewalButton, pressed && styles.pressed]}>
               <Text style={styles.renewalButtonText}>Renew</Text>
-              <SymbolView name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }} size={18} tintColor="#fff" />
+              <SymbolView name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }} size={18} tintColor={theme.onMain} />
             </Pressable>
           </View>
         </View>
@@ -130,15 +131,15 @@ export default function ManageSubscriptionScreen() {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 33, backgroundColor: teal },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 33, backgroundColor: theme.main },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, color: '#fff', fontSize: 23, fontWeight: '600' },
+  title: { flex: 1, color: theme.onMain, fontSize: 23, fontWeight: '600' },
   scroll: { flex: 1, marginTop: -16, borderTopLeftRadius: 35, borderTopRightRadius: 35, backgroundColor: '#fff' },
   content: { flexGrow: 1, paddingTop: 28, gap: 21 },
   section: { gap: 15 }, heading: { gap: 4 },
-  renewalCard: { backgroundColor: '#eef9f6', borderWidth: 1, borderColor: '#d6eee6', borderRadius: 24, padding: 20, gap: 15 },
+  renewalCard: { backgroundColor: theme.focus ?? '#eef9f6', borderWidth: 1, borderColor: '#d6eee6', borderRadius: 24, padding: 20, gap: 15 },
   renewalHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   renewalIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: '#d9f1e9', alignItems: 'center', justifyContent: 'center' },
   renewalEyebrow: { fontSize: 10, fontWeight: '700', letterSpacing: 1, color: '#568276' },
@@ -146,17 +147,17 @@ const styles = StyleSheet.create({
   renewalDescription: { fontSize: 15, lineHeight: 22, color: '#58776e' },
   renewalFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, borderTopWidth: 1, borderTopColor: '#d6eee6', paddingTop: 16 },
   renewalDate: { gap: 5 }, renewalDateLabel: { fontSize: 12, color: '#658278' }, renewalDateValue: { fontSize: 17, fontWeight: '600', color: '#173f37' },
-  renewalButton: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', minHeight: 46, paddingHorizontal: 19, paddingVertical: 12, borderRadius: 15, backgroundColor: '#008c83' },
-  renewalButtonText: { fontSize: 16, fontWeight: '600', color: '#fff' },
+  renewalButton: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', minHeight: 46, paddingHorizontal: 19, paddingVertical: 12, borderRadius: 15, backgroundColor: theme.accent ?? '#008c83' },
+  renewalButtonText: { fontSize: 16, fontWeight: '600', color: theme.buttonText ?? theme.onMain },
   sectionTitle: { fontSize: 21, fontWeight: '600', color: '#14222c' },
   subtitle: { fontSize: 16, color: '#72818b', lineHeight: 22 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 87, padding: 14, borderRadius: 20, borderWidth: 1, borderColor: '#edf0f3', backgroundColor: '#fcfdff', boxShadow: '0px 2px 7px #203a4710' },
-  planIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#eaf8fc', justifyContent: 'center', alignItems: 'center' },
+  planIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: theme.focus ?? '#eaf8fc', justifyContent: 'center', alignItems: 'center' },
   paymentIcon: { width: 47, height: 43, backgroundColor: '#f2f6fb', borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   copy: { flex: 1, minWidth: 0, gap: 5 }, planName: { fontSize: 22, color: '#14222c', fontWeight: '500' },
   price: { fontSize: 20, color: '#14222c', fontWeight: '500' }, addonName: { fontSize: 17, color: '#14222c', fontWeight: '500' },
-  primary: { backgroundColor: teal, borderRadius: 23, minHeight: 54, padding: 15, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#fff', fontSize: 19, fontWeight: '500', textAlign: 'center' },
-  divider: { height: 1, backgroundColor: '#f0f3f5' }, update: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 }, updateText: { fontSize: 16, color: '#00858d' },
+  primary: { backgroundColor: theme.main, borderRadius: 23, minHeight: 54, padding: 15, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { color: theme.buttonText ?? theme.onMain, fontSize: 19, fontWeight: '500', textAlign: 'center' },
+  divider: { height: 1, backgroundColor: '#f0f3f5' }, update: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 }, updateText: { fontSize: 16, color: theme.buttonText ?? '#00858d' },
   reviewButtons: { flexDirection: 'row', gap: 12 }, reviewButton: { flex: 1 }, reject: { backgroundColor: '#d85f50' }, success: { color: '#23703e', fontSize: 15 }, pressed: { opacity: 0.55 }, state: { paddingVertical: 50, alignItems: 'center', gap: 20 }, error: { color: '#b63b35', fontSize: 15 },
 });

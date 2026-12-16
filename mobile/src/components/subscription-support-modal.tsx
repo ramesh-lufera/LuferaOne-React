@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles } from '@/hooks/use-app-colors';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -7,6 +8,7 @@ import { subscriptionRequest } from '../../services/subscriptions';
 
 type Props = { subscriptionId: number; onClose: () => void };
 export function SubscriptionSupportModal({ subscriptionId, onClose }: Props) {
+  const styles = useAppStyles(createStyles);
   const { user } = useCurrentUser();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -52,10 +54,10 @@ export function SubscriptionSupportModal({ subscriptionId, onClose }: Props) {
     </KeyboardAvoidingView>
   </Modal>;
 }
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 24 }, dialog: { width: '100%', maxWidth: 440, maxHeight: '90%', backgroundColor: '#fff', padding: 22, borderRadius: 22, gap: 20 },
   fields: { gap: 12 }, title: { fontSize: 23, fontWeight: '600', color: '#14222c', marginBottom: 5 }, label: { fontSize: 15, color: '#40545d', fontWeight: '500' },
   readonly: { color: '#53656d', backgroundColor: '#f1f5f8', fontSize: 16, padding: 12, borderRadius: 10 }, input: { minHeight: 48, borderWidth: 1, borderColor: '#d9e3e8', borderRadius: 10, padding: 12, fontSize: 16, color: '#14222c' }, message: { minHeight: 120, textAlignVertical: 'top' },
-  note: { fontSize: 13, color: '#72818b' }, buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end' }, close: { padding: 14, minHeight: 48, justifyContent: 'center' }, link: { color: '#009fa5', fontSize: 16, fontWeight: '600' },
-  primary: { flex: 1, backgroundColor: '#009fa5', padding: 14, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, white: { color: '#fff', fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 }, error: { color: '#b63b35', fontSize: 15 }, success: { color: '#23703e', fontSize: 16, lineHeight: 25 },
+  note: { fontSize: 13, color: '#72818b' }, buttons: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end' }, close: { padding: 14, minHeight: 48, justifyContent: 'center' }, link: { color: theme.buttonText ?? theme.main, fontSize: 16, fontWeight: '600' },
+  primary: { flex: 1, backgroundColor: theme.main, padding: 14, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, white: { color: theme.buttonText ?? theme.onMain, fontSize: 16, fontWeight: '600' }, disabled: { opacity: 0.5 }, error: { color: '#b63b35', fontSize: 15 }, success: { color: '#23703e', fontSize: 16, lineHeight: 25 },
 });

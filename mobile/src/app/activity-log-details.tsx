@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles } from '@/hooks/use-app-colors';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -15,6 +16,7 @@ function readRecord(value: string | string[] | undefined): ActivityLog | null {
 }
 
 export default function ActivityLogDetailsScreen() {
+  const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ record?: string; timezone?: string }>();
   const record = readRecord(params.record);
@@ -43,14 +45,14 @@ export default function ActivityLogDetailsScreen() {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fafafd' },
   header: { flexDirection: 'row', alignItems: 'center', paddingBottom: 10, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e0e4e8' },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, title: { flex: 1, color: '#202c34', fontSize: 22, fontWeight: '500' },
   content: { paddingTop: 24, gap: 24 }, summary: { alignItems: 'center', gap: 10 },
-  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#e4f1f1', alignItems: 'center', justifyContent: 'center' }, initial: { color: '#007b80', fontSize: 30, fontWeight: '700' },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: theme.focus ?? '#e4f1f1', alignItems: 'center', justifyContent: 'center' }, initial: { color: '#007b80', fontSize: 30, fontWeight: '700' },
   action: { color: '#202c34', fontSize: 24, fontWeight: '700', textAlign: 'center' }, module: { color: '#697982', fontSize: 16, textAlign: 'center' },
   card: { paddingHorizontal: 20, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: '#e7edef' }, field: { paddingVertical: 16, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e7edef' },
   label: { color: '#697982', fontSize: 13, fontWeight: '600' }, value: { color: '#263d49', fontSize: 16, lineHeight: 24 },
-  button: { minHeight: 44, padding: 14, borderRadius: 10, backgroundColor: '#e4f4f4' }, buttonText: { color: '#007b80', fontWeight: '600' },
+  button: { minHeight: 44, padding: 14, borderRadius: 10, backgroundColor: theme.focus ?? '#e4f4f4' }, buttonText: { color: theme.buttonText ?? '#007b80', fontWeight: '600' },
 });

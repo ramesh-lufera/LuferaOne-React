@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -7,11 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { activityQuery, activityRequest, emptyActivityFilters, validateActivityDates, type ActivityChoices, type ActivityFilters, type ActivityPage } from '../../services/activityLog';
 
-const teal = '#009fa5';
 const capitalize = (name: string | null) => name ? name.charAt(0).toLocaleUpperCase() + name.slice(1) : '—';
 type Selection = { title: string; options: { value: string; label: string }[]; choose: (value: string) => void };
 
 export default function ActivityLogScreen() {
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<ActivityFilters>({ ...emptyActivityFilters });
   const [filters, setFilters] = useState<ActivityFilters>({ ...emptyActivityFilters });
@@ -75,7 +77,7 @@ export default function ActivityLogScreen() {
       <Pressable accessibilityRole="button" accessibilityLabel="Back to More" onPress={() => router.canGoBack() ? router.back() : router.replace('/more')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor="#263d49" /></Pressable>
       <Text accessibilityRole="header" style={styles.title}>Activity Log</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={showFilters ? 'Hide search and filters' : 'Show search and filters'} accessibilityState={{ expanded: showFilters }} onPress={() => { setDraft({ ...filters }); setValidation(''); setShowFilters(true); }} style={styles.back}>
-        <SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={25} tintColor={teal} />
+        <SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={25} tintColor={theme.main} />
         {activeCount > 0 && <View style={styles.filterDot} />}
       </Pressable>
     </View>
@@ -84,7 +86,7 @@ export default function ActivityLogScreen() {
       ListHeaderComponent={<View style={styles.toolbar}>
         {error ? <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>{button('Try again', () => setRevision(value => value + 1))}</View> : null}
       </View>}
-      ListEmptyComponent={<View style={styles.empty}>{loading ? <><ActivityIndicator color={teal} /><Text style={styles.muted}>Loading activities…</Text></> : <Text style={styles.muted}>{error ? 'Activity logs unavailable.' : 'No activities match your filters.'}</Text>}</View>}
+      ListEmptyComponent={<View style={styles.empty}>{loading ? <><ActivityIndicator color={theme.main} /><Text style={styles.muted}>Loading activities…</Text></> : <Text style={styles.muted}>{error ? 'Activity logs unavailable.' : 'No activities match your filters.'}</Text>}</View>}
       renderItem={({ item, index }) => {
         const date = item.date || item.date_time.slice(0, 11);
         const previous = result?.data[index - 1];
@@ -138,10 +140,10 @@ export default function ActivityLogScreen() {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fafafd' }, header: { backgroundColor: '#fafafd', flexDirection: 'row', alignItems: 'center', paddingBottom: 10, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e0e4e8' }, back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, title: { flex: 1, color: '#202c34', fontSize: 24, fontWeight: '500' },
-  content: { paddingTop: 4, flexGrow: 1 }, toolbar: { gap: 12, paddingBottom: 6 }, searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, flex: { flex: 1 }, input: { minHeight: 48, borderWidth: 1, borderColor: '#cddde1', borderRadius: 10, backgroundColor: '#fff', paddingHorizontal: 12, color: '#14222c', fontSize: 15 }, controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, button: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: '#e4f4f4', borderRadius: 10, justifyContent: 'center' }, buttonText: { color: '#007b80', fontSize: 14, fontWeight: '600' }, disabled: { opacity: 0.45 }, filterCard: { padding: 16, gap: 14, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e7edef' }, field: { gap: 6 }, label: { color: '#263d49', fontSize: 14, fontWeight: '600' }, error: { color: '#b63b35', fontSize: 14, lineHeight: 21 }, notice: { gap: 8 }, muted: { color: '#647681', fontSize: 13, lineHeight: 20 }, empty: { alignItems: 'center', paddingVertical: 40, gap: 12 },
-  filterDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 4, backgroundColor: teal },
+  content: { paddingTop: 4, flexGrow: 1 }, toolbar: { gap: 12, paddingBottom: 6 }, searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, flex: { flex: 1 }, input: { minHeight: 48, borderWidth: 1, borderColor: '#cddde1', borderRadius: 10, backgroundColor: '#fff', paddingHorizontal: 12, color: '#14222c', fontSize: 15 }, controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, button: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: theme.focus ?? '#e4f4f4', borderRadius: 10, justifyContent: 'center' }, buttonText: { color: theme.buttonText ?? '#007b80', fontSize: 14, fontWeight: '600' }, disabled: { opacity: 0.45 }, filterCard: { padding: 16, gap: 14, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e7edef' }, field: { gap: 6 }, label: { color: '#263d49', fontSize: 14, fontWeight: '600' }, error: { color: '#b63b35', fontSize: 14, lineHeight: 21 }, notice: { gap: 8 }, muted: { color: '#647681', fontSize: 13, lineHeight: 20 }, empty: { alignItems: 'center', paddingVertical: 40, gap: 12 },
+  filterDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 4, backgroundColor: theme.main },
   dateHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 22, paddingBottom: 12 },
   dateLabel: { color: '#58646d', fontSize: 14, fontWeight: '500' },
   dateRule: { flex: 1 },

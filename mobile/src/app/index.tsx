@@ -1,3 +1,4 @@
+import { type AppColors, useAppStyles } from '@/hooks/use-app-colors';
 ﻿import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -13,6 +14,7 @@ const designWidth = 275;
 const designHeight = 608;
 
 export default function Index() {
+  const styles = useAppStyles(createStyles);
   const { width, height } = useWindowDimensions();
   const { top, right, bottom, left } = useSafeAreaInsets();
   const [logo, setLogo] = useState<string | null>(null);
@@ -74,7 +76,7 @@ export default function Index() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: AppColors) => StyleSheet.create({
   screen: {
     flex: 1,
     alignItems: 'center',
@@ -103,19 +105,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   primaryButton: {
-    backgroundColor: '#008f96',
-    borderColor: '#a4eeee',
+    backgroundColor: theme.accent ?? '#008f96',
+    borderColor: theme.accent ?? '#a4eeee',
   },
   secondaryButton: {
-    backgroundColor: '#cdf7f466',
-    borderColor: '#46a8ad',
+    backgroundColor: theme.focus ?? '#cdf7f466',
+    borderColor: theme.accent ?? '#46a8ad',
   },
   buttonLabel: {
-    color: '#173746',
+    color: theme.buttonText ?? '#173746',
     fontWeight: '600',
   },
   primaryLabel: {
-    color: '#fff',
+    color: theme.buttonText ?? theme.onMain,
   },
   credit: {
     fontWeight: '600',

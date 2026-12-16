@@ -1,20 +1,20 @@
 import { usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useColorScheme } from 'react-native';
-
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useAppColors } from '@/hooks/use-app-colors';
 
 export default function AppTabs() {
   const pathname = usePathname();
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const colors = useTheme();
+  const theme = useAppColors();
 
   return (
     <NativeTabs
       hidden={pathname === '/dashboard'}
       backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
+      tintColor={theme.accent}
+      indicatorColor={theme.focus ?? colors.backgroundElement}
+      labelStyle={{ default: { color: theme.buttonText }, selected: { color: theme.buttonText ?? colors.text } }}>
       <NativeTabs.Trigger name="dashboard" disableAutomaticContentInsets>
         <NativeTabs.Trigger.Label>Dashboard</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
