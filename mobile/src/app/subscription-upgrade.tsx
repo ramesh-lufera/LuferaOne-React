@@ -1,3 +1,4 @@
+import { useAppColors } from '@/hooks/use-app-colors';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -132,6 +133,7 @@ function UpgradeFlow({ id }: { id: string }) {
   </View>;
 }
 function PaymentInstructions({ method }: { method: PaymentMethod }) {
+  const { buttonLabel } = useAppColors();
   const [bank, setBank] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -140,12 +142,13 @@ function PaymentInstructions({ method }: { method: PaymentMethod }) {
     if (method === 'Bank Transfer') upgradeResource<{ bank_details: Record<string, string> | null }>('/checkout/bank-details', controller.signal).then(result => { if (!controller.signal.aborted) setBank(result.bank_details || {}); }).catch(failure => { if (!controller.signal.aborted) setError(upgradeError(failure)); });
     return () => controller.abort();
   }, [method, retry]);
-  return <View style={styles.card}><Text style={styles.heading}>{method}</Text>{method === 'PayPal' ? <Text style={styles.body}>PayPal checkout is not connected yet. Please choose Bank Transfer or Direct Pay.</Text> : method === 'Direct Pay' ? <Text style={styles.body}>Please confirm your payment with your relationship manager.</Text> : error ? <><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => { setError(''); setRetry(value => value + 1); }}><Text style={styles.link}>Try again</Text></Pressable></> : !bank ? <ActivityIndicator color="#009fa5" /> : !bank.bank_name || !bank.account_name || !bank.account_number ? <Text style={styles.body}>Bank transfer details have not been configured. Please contact support for payment instructions.</Text> : <>{[['bank_name', 'Bank Name'], ['account_name', 'Account Name'], ['account_number', 'Account No'], ['branch', 'Account Branch'], ['ifsc_code', 'IFSC'], ['micr', 'MICR'], ['swift_code', 'Swift Code']].map(([key, label]) => <Text selectable key={key} style={styles.body}>{label}: {bank[key] || '—'}</Text>)}<Text style={styles.muted}>Once you are done with your payment please let us know.</Text></>}</View>;
+  return <View style={styles.card}><Text style={styles.heading}>{method}</Text>{method === 'PayPal' ? <Text style={styles.body}>PayPal checkout is not connected yet. Please choose Bank Transfer or Direct Pay.</Text> : method === 'Direct Pay' ? <Text style={styles.body}>Please confirm your payment with your relationship manager.</Text> : error ? <><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => { setError(''); setRetry(value => value + 1); }}><Text style={[styles.link, buttonLabel]}>Try again</Text></Pressable></> : !bank ? <ActivityIndicator color="#009fa5" /> : !bank.bank_name || !bank.account_name || !bank.account_number ? <Text style={styles.body}>Bank transfer details have not been configured. Please contact support for payment instructions.</Text> : <>{[['bank_name', 'Bank Name'], ['account_name', 'Account Name'], ['account_number', 'Account No'], ['branch', 'Account Branch'], ['ifsc_code', 'IFSC'], ['micr', 'MICR'], ['swift_code', 'Swift Code']].map(([key, label]) => <Text selectable key={key} style={styles.body}>{label}: {bank[key] || '—'}</Text>)}<Text style={styles.muted}>Once you are done with your payment please let us know.</Text></>}</View>;
 }
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 18, paddingRight: 18, backgroundColor: '#009fa5' }, title: { color: '#fff', fontSize: 22, fontWeight: '600', flex: 1 }, content: { paddingTop: 24, gap: 18 }, card: { padding: 18, borderWidth: 1, borderColor: '#e0e9ed', borderRadius: 20, backgroundColor: '#f6fafb', gap: 12 }, selected: { borderColor: '#009fa5', backgroundColor: '#effaf8' }, heading: { fontSize: 20, fontWeight: '600', color: '#14222c' }, eyebrow: { fontSize: 12, fontWeight: '700', color: '#64808b', letterSpacing: 1 }, price: { fontSize: 22, fontWeight: '600', color: '#008c83' }, body: { fontSize: 16, lineHeight: 24, color: '#334b56' }, muted: { fontSize: 14, lineHeight: 22, color: '#627781', flexShrink: 1 }, row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 18 }, value: { fontSize: 15, fontWeight: '600', color: '#263b45', flexShrink: 1, textAlign: 'right' }, button: { minHeight: 48, padding: 14, backgroundColor: '#009fa5', borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, secondary: { backgroundColor: '#e9f7f5' }, buttonText: { color: '#fff', fontSize: 16, fontWeight: '600', textAlign: 'center' }, link: { color: '#007e83', fontSize: 16 }, disabled: { opacity: 0.5 }, error: { color: '#b63b35', fontSize: 15, lineHeight: 22 },
 });
 
 function ActionButton({ label, onPress, disabled = false, secondary = false }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}><Text style={[styles.buttonText, secondary && styles.link]}>{label}</Text></Pressable>;
+  const { buttonLabel } = useAppColors();
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}><Text style={[styles.buttonText, secondary && styles.link, buttonLabel]}>{label}</Text></Pressable>;
 }

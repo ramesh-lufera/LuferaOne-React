@@ -14,7 +14,7 @@ export default function AppTabs() {
       backgroundColor={colors.background}
       tintColor={theme.accent}
       indicatorColor={theme.focus ?? colors.backgroundElement}
-      labelStyle={{ default: { color: theme.buttonText }, selected: { color: theme.buttonText ?? colors.text } }}>
+      labelStyle={{ selected: { color: colors.text } }}>
       <NativeTabs.Trigger name="dashboard" disableAutomaticContentInsets>
         <NativeTabs.Trigger.Label>Dashboard</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon

@@ -152,7 +152,7 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   pendingOrderTitle: { fontSize: 18, fontWeight: '600', color: '#946319' },
   supportLink: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   success: { color: '#23703e', fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  supportLinkText: { color: theme.buttonText ?? '#00868c', textDecorationLine: 'underline', fontSize: 15 },
+  supportLinkText: { color: '#00868c', textDecorationLine: 'underline', fontSize: 15 },
   actions: { gap: 12, marginTop: 'auto', paddingTop: 4 },
   primary: { backgroundColor: theme.main, borderRadius: 22, minHeight: 51, padding: 14, justifyContent: 'center', alignItems: 'center' },
   primaryText: { color: theme.buttonText ?? theme.onMain, fontSize: 17, fontWeight: '600', textAlign: 'center' },

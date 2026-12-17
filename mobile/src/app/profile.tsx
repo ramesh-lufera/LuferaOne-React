@@ -85,7 +85,7 @@ export default function ProfileScreen() {
       </ScrollView>
       <View style={[styles.navigation, { paddingBottom: insets.bottom + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
         {tabs.map((tab) => (
-          <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? router.replace('/more') : tab.label === 'Customers' ? router.replace('/customers') : setSection(tab.label)} style={styles. Tab}>
+          <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? router.replace('/more') : tab.label === 'Customers' ? router.replace('/customers') : setSection(tab.label)} style={styles.tab}>
             <SymbolView name={tab.icon} size={25} tintColor={tab.label === 'More' ? theme.main : '#5d6872'} />
             <Text style={[styles.tabLabel, tab.label === 'More' && styles.active]}>{tab.label}</Text>
           </Pressable>
@@ -124,8 +124,8 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   signOutText: { color: theme.buttonText ?? '#d85f50', fontSize: 19, fontWeight: '600' },
   navigation: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#e7edef', paddingTop: 12, backgroundColor: '#fff' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, gap: 5 },
-  tabLabel: { fontSize: 11, color: theme.buttonText ?? '#5d6872' },
-  active: { color: theme.buttonText ?? theme.main, fontWeight: '700' },
+  tabLabel: { fontSize: 11, color: '#5d6872' },
+  active: { color: theme.main, fontWeight: '700' },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 28 },
   dialog: { width: '100%', maxWidth: 400, backgroundColor: '#fff', padding: 24, borderRadius: 20, gap: 18 },
   dialogCopy: { fontSize: 16, lineHeight: 24, color: '#505b62', textAlign: 'center' },

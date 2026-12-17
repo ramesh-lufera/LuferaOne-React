@@ -12,7 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 export function Collapsible({ children, title }: PropsWithChildren & { title: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const theme = useTheme();
-  const { buttonText } = useAppColors();
+  const { buttonLabel } = useAppColors();
 
   return (
     <ThemedView>
@@ -29,7 +29,7 @@ export function Collapsible({ children, title }: PropsWithChildren & { title: st
           />
         </ThemedView>
 
-        <ThemedText type="small" style={buttonText ? { color: buttonText } : undefined}>{title}</ThemedText>
+        <ThemedText type="small" style={buttonLabel}>{title}</ThemedText>
       </Pressable>
       {isOpen && (
         <Animated.View entering={FadeIn.duration(200)}>

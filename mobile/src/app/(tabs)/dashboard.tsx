@@ -293,7 +293,7 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sectionTitle: { color: '#14222c', fontSize: 17, fontWeight: '800', flexShrink: 1 },
-  viewAll: { color: theme.buttonText ?? '#167798', fontSize: 13, fontWeight: '600' },
+  viewAll: { color: '#167798', fontSize: 13, fontWeight: '600' },
   renewal: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
   renewalIcon: {
     width: 36, height: 36, borderRadius: 12, backgroundColor: theme.focus ?? '#e4f8fa',
@@ -306,6 +306,6 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
     flexDirection: 'row', backgroundColor: '#fff', borderTopColor: '#e6eef1', borderTopWidth: 1, paddingTop: 8,
   },
   navItem: { flex: 1, minWidth: 0, minHeight: 45, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  navLabel: { fontSize: 11, color: theme.buttonText ?? '#52616c', textAlign: 'center' },
-  activeLabel: { color: theme.buttonText ?? '#008b91', fontWeight: '700' },
+  navLabel: { fontSize: 11, color: '#52616c', textAlign: 'center' },
+  activeLabel: { color: '#008b91', fontWeight: '700' },
 });
