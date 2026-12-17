@@ -74,7 +74,6 @@ export default function ManageSubscriptionScreen() {
             <View style={styles.copy}><Text style={styles.planName}>{detail.name}</Text><Text style={styles.price}>{subscriptionPrice(detail)}</Text></View>
             <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={25} tintColor="#20343e" />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Choose a subscription plan" disabled={busy || detail.status !== 'active'} onPress={() => router.push({ pathname: '/subscription-upgrade', params: { id: String(detail.id) } })} style={({ pressed }) => [styles.card, pressed && styles.pressed]}> 
         </View>
         <View style={styles.divider} />
         <View style={styles.renewalCard}>
@@ -103,7 +102,7 @@ export default function ManageSubscriptionScreen() {
           <Text style={styles.subtitle}>Select a method to record a payment</Text>
           {paymentMethods.map((method) => <Pressable key={method} accessibilityRole="button" disabled={!detail.can_record_payment || busy} onPress={() => { setPaymentMethod(method); setNotice(''); }} style={({ pressed }) => [styles.card, (pressed || !detail.can_record_payment || busy) && styles.pressed]}>
             <View style={styles.paymentIcon}><SymbolView name={method === 'Bank Transfer' ? { ios: 'building.columns', android: 'account_balance', web: 'account_balance' } : method === 'PayPal' ? { ios: 'p.circle', android: 'payments', web: 'payments' } : { ios: 'creditcard', android: 'credit_card', web: 'credit_card' }} size={29} tintColor="#2d5388" /></View>
-            <Text style={[styles.copy, styles.addonName]}>{method}</Text>
+            <Text style={[styles.copy, styles.addonName, theme.buttonLabel]}>{method}</Text>
             <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={22} tintColor="#53656d" />
           </Pressable>)}
           {!detail.can_record_payment && <Text style={styles.subtitle}>You do not have permission to record payments.</Text>}

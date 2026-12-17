@@ -127,7 +127,7 @@ export default function CurrenciesScreen() {
     return (
       <Pressable accessibilityRole="button" disabled={busy || disabled} onPress={action}
         style={({ pressed }) => [s.button, kind === 'primary' && s.primary, (pressed || busy || disabled) && s.dim]}>
-        <Text style={[s.link, kind === 'primary' && s.primaryText, kind === 'danger' && s.error]}>{label}</Text>
+        <Text style={[s.link, kind === 'primary' && s.primaryText, kind === 'danger' && s.error, theme.buttonLabel]}>{label}</Text>
       </Pressable>
     );
   }
@@ -266,7 +266,7 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   button: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', alignItems: 'center', borderRadius: 12, backgroundColor: '#f4f8fa' },
   link: { color: theme.link ?? '#006e72', fontWeight: '600', fontSize: 15 },
   primary: { backgroundColor: theme.main },
-  primaryText: { color: theme.buttonText ?? theme.onMain },
+  primaryText: { color: theme.onMain },
   dim: { opacity: 0.5 },
   scrim: { flex: 1, backgroundColor: '#14222c66', justifyContent: 'center', alignItems: 'center', padding: 20 },
   dialog: { flexGrow: 0, width: '100%', maxWidth: 420, maxHeight: '90%', borderRadius: 20, backgroundColor: '#fff' },

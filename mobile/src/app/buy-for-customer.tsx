@@ -146,7 +146,7 @@ export default function BuyForCustomer() {
       <Text style={styles.label}>{title}</Text>
       <Pressable accessibilityRole="button" disabled={busy} style={[styles.input, styles.row]}
         onPress={() => { setQuery(''); setPicker({ title, options: options() }); }}>
-        <Text style={[value ? styles.name : styles.muted, styles.copy]}>{value || 'Select ' + title.toLowerCase()}</Text>
+        <Text style={[value ? styles.name : styles.muted, styles.copy, theme.buttonLabel]}>{value || 'Select ' + title.toLowerCase()}</Text>
         <SymbolView name={{ ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} size={20} tintColor={theme.main} />
       </Pressable>
     </View>;
@@ -185,7 +185,7 @@ export default function BuyForCustomer() {
               disabled={busy || creating === !!i} style={[styles.copy, styles.tab, creating === !!i && styles.active]}
               onPress={() => {
                 setCreating(!!i); setCustomer(undefined); setPassword(''); setBusiness(''); setPhone(''); setError(''); setNotice('');
-              }}><Text style={creating === !!i ? styles.white : styles.name}>{label}</Text></Pressable>)}</View>
+              }}><Text style={[creating === !!i ? styles.white : styles.name, theme.buttonLabel]}>{label}</Text></Pressable>)}</View>
           {creating ? <>{field('Email', email, setEmail, 254)}{field('Password', password, setPassword, 128)}</> :
             select('Customer', customer && `${customer.name}\n${customer.email}`, () => users.map(user => ({
               key: String(user.id), label: `${user.name}\n${user.email}`, select: () => resolveCustomer(user.id),
@@ -213,13 +213,13 @@ export default function BuyForCustomer() {
     <Modal visible={!!picker} animationType="slide" onRequestClose={() => setPicker(undefined)}>
       <View style={[styles.screen, styles.content, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }]}>
         <View style={styles.row}><Text style={[styles.heading, styles.copy]}>{picker?.title}</Text>
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setPicker(undefined)}><Text style={styles.name}>Cancel</Text></Pressable>
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setPicker(undefined)}><Text style={[styles.name, theme.buttonLabel]}>Cancel</Text></Pressable>
         </View>
         <TextInput accessibilityLabel="Search" placeholder="Search" placeholderTextColor="#72818b" style={styles.input} value={query} onChangeText={setQuery} />
         <FlatList keyboardShouldPersistTaps="handled" data={picker?.options.filter(o => o.label.toLowerCase().includes(query.trim().toLowerCase()))}
           ListEmptyComponent={<Text style={styles.muted}>No options found</Text>}
           renderItem={({ item }) => <Pressable accessibilityRole="button" style={styles.option}
-            onPress={() => { setPicker(undefined); item.select(); }}><Text style={styles.name}>{item.label}</Text></Pressable>} />
+            onPress={() => { setPicker(undefined); item.select(); }}><Text style={[styles.name, theme.buttonLabel]}>{item.label}</Text></Pressable>} />
       </View>
     </Modal>
   </KeyboardAvoidingView>;

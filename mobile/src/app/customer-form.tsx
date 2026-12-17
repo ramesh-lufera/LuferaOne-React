@@ -1,3 +1,5 @@
+import { type AppColors, useAppColors, useAppStyles } from '@/hooks/use-app-colors';
+import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -17,6 +19,8 @@ const passwordHelp = 'Use at least 12 characters with uppercase and lowercase le
 export default function CustomerFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = !!id;
+  const theme = useAppColors();
+  const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [values, setValues] = useState<Record<string, string>>(emptyValues);
   const [userCode, setUserCode] = useState('');
@@ -96,17 +100,47 @@ export default function CustomerFormScreen() {
     } finally { savingRef.current = false; setSaving(false); }
   }
   return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
+    <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 12 }]}><Pressable accessibilityRole="button" accessibilityLabel="Cancel" disabled={saving} onPress={() => router.back()} style={styles.back}><Text style={styles.headerText}>‹</Text></Pressable><Text style={styles.title}>{editing ? 'Edit User' : 'Add User'}</Text></View>
-    {loading ? <ActivityIndicator color="#00aaa9" style={styles.loading} /> : loadError ? <View style={styles.content}><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={styles.button}><Text style={styles.buttonText}>Try again</Text></Pressable></View> : <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 30 }]}>
+    {loading ? <ActivityIndicator color={theme.accent ?? '#00aaa9'} style={styles.loading} /> : loadError ? <View style={styles.content}><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={styles.button}><Text style={styles.buttonText}>Try again</Text></Pressable></View> : <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 30 }]}>
       {!!userCode && <Text style={styles.hint}>User ID: {userCode}</Text>}
       <View style={styles.steps}>{steps.map((label, index) => <View key={label} style={styles.step}><Text style={[styles.number, index === step && styles.selected]}>{index + 1}</Text><Text style={styles.stepText}>{label}</Text></View>)}</View>
       <Text accessibilityRole="header" style={styles.heading}>{steps[step]}</Text>
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       {groups[step].map(({ key, label, max }) => <View key={key} style={styles.field}><Text style={styles.label}>{label}{['name', 'email', ...(!editing ? ['username', 'password'] : [])].includes(key) ? ' *' : ''}</Text><TextInput accessibilityLabel={label} editable={!saving} value={values[key]} onChangeText={value => update(key, value)} maxLength={max} autoCapitalize={['email', 'username', 'password'].includes(key) ? 'none' : key === 'gstin' ? 'characters' : 'sentences'} autoCorrect={false} keyboardType={key === 'email' ? 'email-address' : key === 'phone' ? 'phone-pad' : 'default'} secureTextEntry={key === 'password' && !showPassword} multiline={key === 'address'} style={[styles.input, !!errors[key] && styles.invalid, key === 'address' && styles.address]} />{!!errors[key] && <Text accessibilityRole="alert" style={styles.error}>{errors[key]}</Text>}{key === 'password' && <><Text style={styles.hint}>{editing ? 'Leave blank to keep the current password. ' : ''}{passwordHelp}</Text><Pressable accessibilityRole="button" onPress={() => setShowPassword(value => !value)} style={styles.passwordToggle}><Text style={styles.link}>{showPassword ? 'Hide password' : 'Show password'}</Text></Pressable></>}</View>)}
-      <View style={styles.actions}>{step > 0 && <Pressable accessibilityRole="button" disabled={saving} onPress={() => changeStep(step - 1)} style={styles.secondary}><Text style={styles.link}>Back</Text></Pressable>}<Pressable accessibilityRole="button" disabled={saving} onPress={submit} style={[styles.button, saving && { opacity: 0.6 }]}>{saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{step < 2 ? 'Next' : editing ? 'Update User' : 'Save User'}</Text>}</Pressable></View>
+      <View style={styles.actions}>{step > 0 && <Pressable accessibilityRole="button" disabled={saving} onPress={() => changeStep(step - 1)} style={styles.secondary}><Text style={styles.link}>Back</Text></Pressable>}<Pressable accessibilityRole="button" disabled={saving} onPress={submit} style={[styles.button, saving && { opacity: 0.6 }]}>{saving ? <ActivityIndicator color={theme.onMain} /> : <Text style={styles.buttonText}>{step < 2 ? 'Next' : editing ? 'Update User' : 'Save User'}</Text>}</Pressable></View>
     </ScrollView>}
   </KeyboardAvoidingView>;
 }
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fff' }, header: { backgroundColor: '#00aaa9', flexDirection: 'row', alignItems: 'center', paddingBottom: 16, paddingHorizontal: 12, gap: 10 }, back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, headerText: { color: '#fff', fontSize: 38 }, title: { color: '#fff', fontSize: 24, fontWeight: '600' }, loading: { marginTop: 60 }, content: { padding: 22, gap: 18 }, steps: { flexDirection: 'row', marginVertical: 10 }, step: { flex: 1, alignItems: 'center', gap: 8 }, number: { backgroundColor: '#edf3f5', color: '#526775', width: 34, height: 34, textAlign: 'center', lineHeight: 34, borderRadius: 17, overflow: 'hidden' }, selected: { backgroundColor: '#00aaa9', color: '#fff' }, stepText: { color: '#526775', fontSize: 11, textAlign: 'center' }, heading: { fontSize: 22, color: '#172b36', fontWeight: '600' }, field: { gap: 8 }, label: { color: '#344a59', fontSize: 14, fontWeight: '500' }, input: { borderWidth: 1, borderColor: '#dbe6ea', borderRadius: 13, padding: 14, fontSize: 16, color: '#172b36', minHeight: 50, backgroundColor: '#fbfdfe' }, invalid: { borderColor: '#bc3737' }, address: { minHeight: 100, textAlignVertical: 'top' }, error: { color: '#bc3737', fontSize: 13, lineHeight: 20 }, hint: { color: '#71818c', fontSize: 13, lineHeight: 20 }, passwordToggle: { minHeight: 44, justifyContent: 'center' }, link: { color: '#009a9d', fontWeight: '600' }, actions: { flexDirection: 'row', gap: 12, marginTop: 12 }, button: { flexGrow: 1, minHeight: 50, borderRadius: 13, backgroundColor: '#00aaa9', alignItems: 'center', justifyContent: 'center', padding: 14 }, buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' }, secondary: { minWidth: 80, alignItems: 'center', justifyContent: 'center' },
-});
+function createStyles(theme: AppColors) {
+  const main = theme.accent ?? '#00aaa9';
+  const { onMain } = theme;
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: '#fff' },
+    header: { backgroundColor: main, flexDirection: 'row', alignItems: 'center', paddingBottom: 16, paddingHorizontal: 12, gap: 10 },
+    back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    headerText: { color: onMain, fontSize: 38 },
+    title: { color: onMain, fontSize: 24, fontWeight: '600' },
+    loading: { marginTop: 60 },
+    content: { padding: 22, gap: 18 },
+    steps: { flexDirection: 'row', marginVertical: 10 },
+    step: { flex: 1, alignItems: 'center', gap: 8 },
+    number: { backgroundColor: theme.focus ?? '#edf3f5', color: theme.focusIcon ?? '#526775', width: 34, height: 34, textAlign: 'center', lineHeight: 34, borderRadius: 17, overflow: 'hidden' },
+    selected: { backgroundColor: main, color: onMain },
+    stepText: { color: '#526775', fontSize: 11, textAlign: 'center' },
+    heading: { fontSize: 22, color: '#172b36', fontWeight: '600' },
+    field: { gap: 8 },
+    label: { color: '#344a59', fontSize: 14, fontWeight: '500' },
+    input: { borderWidth: 1, borderColor: '#dbe6ea', borderRadius: 13, padding: 14, fontSize: 16, color: '#172b36', minHeight: 50, backgroundColor: '#fbfdfe' },
+    invalid: { borderColor: '#bc3737' },
+    address: { minHeight: 100, textAlignVertical: 'top' },
+    error: { color: '#bc3737', fontSize: 13, lineHeight: 20 },
+    hint: { color: '#71818c', fontSize: 13, lineHeight: 20 },
+    passwordToggle: { minHeight: 44, justifyContent: 'center' },
+    link: { color: theme.buttonText ?? theme.link ?? '#009a9d', fontWeight: '600' },
+    actions: { flexDirection: 'row', gap: 12, marginTop: 12 },
+    button: { flexGrow: 1, minHeight: 50, borderRadius: 13, backgroundColor: main, alignItems: 'center', justifyContent: 'center', padding: 14 },
+    buttonText: { color: theme.buttonText ?? onMain, fontSize: 16, fontWeight: '600' },
+    secondary: { minWidth: 80, alignItems: 'center', justifyContent: 'center' },
+  });
+}

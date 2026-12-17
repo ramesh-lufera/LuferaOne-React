@@ -130,7 +130,7 @@ export default function ThemeColorsScreen() {
   function action(label: string, run: () => void, danger = false) {
     return (
       <Pressable accessibilityRole="button" disabled={busy} onPress={run} style={styles.action}>
-        <Text style={[styles.link, danger && styles.red, theme.buttonText && { color: theme.buttonText }]}>{label}</Text>
+        <Text style={[styles.link, danger && styles.red, theme.buttonLabel]}>{label}</Text>
       </Pressable>
     );
   }
@@ -143,7 +143,7 @@ export default function ThemeColorsScreen() {
         style={[styles.tile, active && styles.active]}>
         <Swatches colors={item} />
         <View style={styles.row}>
-          <Text style={[styles.name, theme.buttonText && { color: theme.buttonText }]}>{item.label}</Text>
+          <Text style={styles.name}>{item.label}</Text>
           <View style={[styles.radio, active && styles.checked]} />
         </View>
       </Pressable>
@@ -211,7 +211,7 @@ export default function ThemeColorsScreen() {
                   )}
                   <View style={[styles.preview, { backgroundColor: valid(colors.focus) ? colors.focus : '#eee' }]}>
                     <View style={[styles.dot, { backgroundColor: valid(colors.color) ? colors.color : '#fff' }]} />
-                    <Text style={{ color: valid(colors.text) ? colors.text : '#000', fontWeight: '600' }}>Theme preview</Text>
+                    <Text style={{ color: valid(colors.text) ? colors.text : '#000', fontWeight: '600' }}>Button preview</Text>
                   </View>
                   {fields.map(([key, label]) => (
                     <View key={key} style={styles.row}>

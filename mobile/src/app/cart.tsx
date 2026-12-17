@@ -111,7 +111,7 @@ export default function CartScreen() {
         { text: 'Cancel', style: 'cancel' },
         { text: 'Remove', style: 'destructive', onPress: () => void remove(item) },
       ])}>
-      <Text style={styles.error}>Remove</Text>
+      <Text style={[styles.error, theme.buttonLabel]}>Remove</Text>
     </Pressable>;
   }
 
@@ -185,7 +185,7 @@ export default function CartScreen() {
             <Text style={[styles.name, styles.copy]}>{item.filename}</Text>{removeButton(item, item.filename)}
           </View>)}
           <Pressable accessibilityRole="button" onPress={() => setQuoteRetry(value => value + 1)} style={styles.apply}>
-            <Text style={styles.link}>Try again</Text>
+            <Text style={[styles.link, theme.buttonLabel]}>Try again</Text>
           </Pressable>
         </View> : !quote ? <ActivityIndicator color={theme.main} /> : <View style={styles.card}>
           {quote.items.map((part, index) => {
@@ -221,7 +221,7 @@ export default function CartScreen() {
               setPromo(promo ? '' : promoInput.trim());
               if (promo) setPromoInput('');
             }} style={styles.apply}>
-            <Text style={styles.link}>{promo ? 'Clear' : 'Apply'}</Text>
+            <Text style={[styles.link, theme.buttonLabel]}>{promo ? 'Clear' : 'Apply'}</Text>
           </Pressable>
         </View>
         {promo && quote && <Text style={styles.success}>Promo code applied</Text>}

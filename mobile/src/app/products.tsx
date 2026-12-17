@@ -113,7 +113,7 @@ export default function ProductsScreen() {
                 onPress={() => void buy(item, index)} style={s.buy}>
                 {buying?.item === item && buying.selected === index
                   ? <ActivityIndicator color={theme.onMain} />
-                  : <Text style={[s.label, s.selectedText]}>Buy</Text>}
+                  : <Text style={[s.label, s.selectedText, theme.buttonLabel]}>Buy</Text>}
               </Pressable>
             </View>
           ))}
@@ -161,7 +161,7 @@ export default function ProductsScreen() {
           ListEmptyComponent={!loading && !error ? <Text style={s.info}>No items available.</Text> : undefined}
           ListFooterComponent={loading && !rows.length ? <ActivityIndicator color={theme.main} /> :
             error ? <Pressable accessibilityRole="button" onPress={refresh}>
-              <Text style={s.info}>{error} Tap to retry.</Text>
+              <Text style={s.info}>{error} <Text style={theme.buttonLabel}>Tap to retry.</Text></Text>
             </Pressable> : undefined}
         />
       </View>
@@ -179,7 +179,7 @@ const styles = (u: number, theme: AppColors) => StyleSheet.create({
   pill: { flexGrow: 1, minHeight: 25*u, backgroundColor: '#eaf0f7', borderRadius: 20*u, alignItems: 'center', justifyContent: 'center' },
   selected: { backgroundColor: theme.main },
   label: { fontSize: 9*u, fontWeight: '500', color: '#101629' },
-  selectedText: { color: theme.buttonText ?? theme.onMain },
+  selectedText: { color: theme.onMain },
   content: { paddingHorizontal: 10*u, paddingVertical: 7*u, gap: 8*u },
   card: { flexDirection: 'row', alignItems: 'center', minHeight: 42*u, padding: 6*u, gap: 8*u,
     borderRadius: 9*u, backgroundColor: 'white', borderWidth: 1, borderColor: '#eaf2fa',

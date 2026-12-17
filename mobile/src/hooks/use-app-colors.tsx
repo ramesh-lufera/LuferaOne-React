@@ -34,6 +34,7 @@ function colorsFor(saved: Palette | null) {
   return {
     main, onMain, focus,
     buttonText: saved?.text,
+    buttonLabel: saved ? { color: saved.text } : undefined,
     accent: saved?.color,
     focusIcon: saved && readable(main, saved.focus),
     link: saved && readable(main, '#ffffff'),

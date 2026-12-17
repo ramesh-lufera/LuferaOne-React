@@ -114,7 +114,7 @@ export default function ActivityLogScreen() {
         <View accessibilityViewIsModal style={styles.dialog}>
           {selection ? <>
             <Text accessibilityRole="header" style={styles.module}>{selection.title}</Text>
-            <ScrollView keyboardShouldPersistTaps="handled">{selection.options.map((option, index) => <Pressable key={`${option.value}-${index}`} accessibilityRole="button" onPress={() => { selection.choose(option.value); setSelection(null); }} style={styles.option}><Text style={styles.value}>{option.label}</Text></Pressable>)}</ScrollView>
+            <ScrollView keyboardShouldPersistTaps="handled">{selection.options.map((option, index) => <Pressable key={`${option.value}-${index}`} accessibilityRole="button" onPress={() => { selection.choose(option.value); setSelection(null); }} style={styles.option}><Text style={[styles.value, theme.buttonLabel]}>{option.label}</Text></Pressable>)}</ScrollView>
             {button('Back to filters', () => setSelection(null))}
           </> : <>
             <View style={styles.popupHeader}>

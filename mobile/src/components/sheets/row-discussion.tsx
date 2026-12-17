@@ -2,11 +2,13 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SheetButton, SheetHeader, SheetIcon, s, teal } from './ui';
+import { SheetButton, SheetHeader, SheetIcon, useSheetTheme } from './ui';
 import { sheetDate, sheetRequest, type SheetAttachment, type SheetComment } from '../../../services/sheets';
 import { downloadSheetAttachment, uploadSheetAttachment } from '../../../services/sheetFiles';
 
 export function SheetRowDiscussion({ sheetId, rowId, title, onClose, onRecordsChange }: { sheetId: number; rowId: string; title: string; onClose: () => void; onRecordsChange: (row: string, type: 'comments' | 'attachments', count: number) => void }) {
+  const theme = useSheetTheme();
+  const { s } = theme;
   const insets = useSafeAreaInsets();
   const [comments, setComments] = useState<SheetComment[]>([]);
   const [attachments, setAttachments] = useState<SheetAttachment[]>([]);
@@ -56,9 +58,9 @@ export function SheetRowDiscussion({ sheetId, rowId, title, onClose, onRecordsCh
     <SheetHeader title="Comments & Attachments" subtitle={title} onBack={() => { if (!busy) onClose(); }} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 20 }]}>
       {!!error && <View style={{ gap: 8 }}><Text style={s.error}>{error}</Text><SheetButton title="Refresh discussion" secondary disabled={busy} onPress={() => { setLoading(true); setError(''); setRetry(value => value + 1); }} /></View>}
-      {loading && <ActivityIndicator color={teal} />}
+      {loading && <ActivityIndicator color={theme.main} />}
       {!loading && !comments.length && !error && <View style={s.empty}><SheetIcon name="chat_bubble_outline" size={36} /><Text style={s.muted}>Start the conversation for this row.</Text></View>}
-      {comments.map(item => <View key={item.id} style={[s.card, s.row]}><View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ddf7f4' }}><Text style={{ color: teal, fontWeight: '700' }}>{(item.user?.name || '?').split(/\s+/).map(word => word[0]).slice(0, 2).join('')}</Text></View><View style={s.grow}><Text style={[s.text, { fontWeight: '700' }]}>{item.user?.name || 'Team member'}</Text><Text style={[s.muted, { marginVertical: 4 }]}>{sheetDate(item.created_at)}{item.parent_id ? ' · Reply' : ''}</Text><Text style={s.text}>{item.body}</Text></View></View>)}
+      {comments.map(item => <View key={item.id} style={[s.card, s.row]}><View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.focus ?? '#ddf7f4' }}><Text style={{ color: theme.main, fontWeight: '700' }}>{(item.user?.name || '?').split(/\s+/).map(word => word[0]).slice(0, 2).join('')}</Text></View><View style={s.grow}><Text style={[s.text, { fontWeight: '700' }]}>{item.user?.name || 'Team member'}</Text><Text style={[s.muted, { marginVertical: 4 }]}>{sheetDate(item.created_at)}{item.parent_id ? ' · Reply' : ''}</Text><Text style={s.text}>{item.body}</Text></View></View>)}
       <TextInput accessibilityLabel="Add a comment" placeholder="Add a comment…" style={[s.input, { minHeight: 75 }]} multiline maxLength={5000} value={body} editable={!busy && !loading} onChangeText={setBody} /><SheetButton title={busy ? 'Please wait…' : 'Post comment'} disabled={busy || loading || !body.trim()} onPress={() => void comment()} />
       <Text style={[s.title, { marginTop: 12 }]}>Attachments ({attachments.length})</Text>
       {!loading && !attachments.length && <Text style={s.muted}>No files attached to this row.</Text>}
