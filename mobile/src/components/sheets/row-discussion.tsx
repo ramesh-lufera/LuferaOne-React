@@ -39,7 +39,7 @@ export function SheetRowDiscussion({ sheetId, rowId, title, onClose, onRecordsCh
     if (busy) return;
     setBusy(true); setError('');
     try {
-      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: Platform.OS !== 'android', multiple: false });
       if (result.canceled) return;
       const asset = result.assets[0];
       if ((asset.size || 0) > 20 * 1024 * 1024) throw new Error('Choose a file smaller than 20 MB.');

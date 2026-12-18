@@ -88,4 +88,22 @@ class SheetAttachmentTest extends TestCase
         $this->postJson($endpoint, [])->assertForbidden();
         $this->getJson($endpoint.'/'.$attachment->id.'/file')->assertForbidden();
     }
+
+    public function test_sheet_conversation_files_are_separate_from_row_files_and_other_sheets(): void
+    {
+        Storage::fake('local');
+        $sheet = $this->sheetWithRows();
+        $endpoint = '/api/sheets/'.$sheet->id.'/attachments';
+        $this->getJson($endpoint)->assertUnauthorized();
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        $this->getJson($endpoint)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $file = $this->postJson($endpoint, ['file' => UploadedFile::fake()->create('notes.txt', 2, 'text/plain')])->assertCreated()->assertJsonPath('attachment.row_id', ':sheet')->json('attachment.id');
+        $this->getJson($endpoint)->assertOk()->assertJsonCount(1, 'attachments');
+        $this->getJson('/api/sheets/'.$sheet->id.'/rows/task-a/attachments')->assertOk()->assertJsonCount(0, 'attachments');
+        $this->get($endpoint.'/'.$file.'/file')->assertOk()->assertDownload('notes.txt');
+        $this->get('/api/sheets/'.$sheet->id.'/rows/task-a/attachments/'.$file.'/file')->assertNotFound();
+        $other = $this->sheetWithRows();
+        $this->get('/api/sheets/'.$other->id.'/attachments/'.$file.'/file')->assertNotFound();
+    }
 }

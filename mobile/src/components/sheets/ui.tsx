@@ -2,15 +2,15 @@ import { useAppColors, useAppStyles, type AppColors } from '@/hooks/use-app-colo
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReactNode } from 'react';
 
 const defaultMain = '#009e9a';
 export function SheetIcon({ name, size = 24, color }: { name: string; size?: number; color?: string }) {
   const theme = useAppColors();
-  const ios: Record<string, string> = { arrow_back: 'arrow.left', table_chart: 'tablecells', add: 'plus', chevron_right: 'chevron.right', chat_bubble_outline: 'bubble.left', attach_file: 'paperclip', notifications: 'bell', home: 'house', menu: 'line.3.horizontal', check_circle: 'checkmark.circle.fill', schedule: 'clock', search: 'magnifyingglass', close: 'xmark', person: 'person', lock: 'lock' };
-  return <SymbolView name={{ ios: ios[name] || 'tablecells', android: name, web: name } as SymbolViewProps['name']} size={size} tintColor={color ?? theme.accent ?? defaultMain} />;
+  const ios: Record<string, string> = { drag_indicator: 'line.3.horizontal', arrow_upward: 'arrow.up', arrow_downward: 'arrow.down', lock_open: 'lock.open', visibility_off: 'eye.slash', alternate_email: 'at', send: 'paperplane', forum: 'bubble.left.and.bubble.right', swap_vert: 'arrow.up.arrow.down', export_notes: 'doc.text', view_column: 'rectangle.split.3x1', help_outline: 'questionmark.circle', ios_share: 'square.and.arrow.up', link: 'link', image: 'photo', location_on: 'mappin.and.ellipse', barcode_scanner: 'barcode.viewfinder', format_indent_decrease: 'decrease.indent', format_indent_increase: 'increase.indent', content_cut: 'scissors', cloud_done: 'checkmark.icloud', arrow_drop_down: 'arrowtriangle.down.fill', auto_awesome: 'sparkles', edit: 'pencil', published_with_changes: 'arrow.trianglehead.2.clockwise.rotate.90', photo_camera: 'camera', vertical_align_top: 'rectangle.topthird.inset.filled', vertical_align_bottom: 'rectangle.bottomthird.inset.filled', content_paste: 'clipboard', expand_less: 'chevron.up', more_vert: 'ellipsis', mail: 'envelope', content_copy: 'plus.square.on.square', drive_file_rename_outline: 'character.cursor.ibeam', delete: 'trash', star: 'star', cloud: 'cloud', group: 'person.2.fill', bar_chart: 'chart.bar.fill', assignment: 'list.clipboard.fill', work: 'briefcase.fill', filter_alt: 'line.3.horizontal.decrease', dashboard: 'square.grid.2x2', description: 'doc.text', more_horiz: 'ellipsis', arrow_back: 'arrow.left', table_chart: 'tablecells', add: 'plus', chevron_right: 'chevron.right', chat_bubble_outline: 'bubble.left', attach_file: 'paperclip', notifications: 'bell', home: 'house', menu: 'line.3.horizontal', check_circle: 'checkmark.circle.fill', schedule: 'clock', search: 'magnifyingglass', close: 'xmark', person: 'person', lock: 'lock' };
+  return <SymbolView name={{ ios: ios[name] || 'tablecells', android: name, web: name } as SymbolViewProps['name']} size={size} style={name === 'more_vert' && Platform.OS === 'ios' ? { transform: [{ rotate: '90deg' }] } : undefined} tintColor={color ?? theme.accent ?? defaultMain} />;
 }
 export function SheetHeader({ title, subtitle, right, onBack }: { title: string; subtitle?: string; right?: ReactNode; onBack?: () => void }) {
   const { s, onMain, status } = useSheetTheme();

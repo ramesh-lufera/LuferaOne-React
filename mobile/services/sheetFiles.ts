@@ -1,21 +1,26 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import type { DocumentPickerAsset } from 'expo-document-picker';
+import { apiUrlForToken } from './api';
 import { getAuthToken } from './authStorage';
 import type { SheetAttachment } from './sheets';
-const baseUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 async function access(sheet: number, row: string) {
   const token = await getAuthToken();
+  const baseUrl = apiUrlForToken(token ?? undefined);
   if (!token || !baseUrl) throw new Error('Please sign in to access sheet files.');
-  return { url: `${baseUrl}/sheets/${sheet}/rows/${encodeURIComponent(row)}/attachments`, headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } };
+  return { url: `${baseUrl}/sheets/${sheet}${row === ':sheet' ? '' : `/rows/${encodeURIComponent(row)}`}/attachments`, headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } };
 }
-export async function uploadSheetAttachment(sheet: number, row: string, asset: DocumentPickerAsset): Promise<SheetAttachment> {
+export async function uploadSheetAttachment(sheet: number, row: string, asset: DocumentPickerAsset & { base64?: string | null }, signal?: AbortSignal): Promise<SheetAttachment> {
   const { url, headers } = await access(sheet, row);
   const body = new FormData();
   if (Platform.OS === 'web' && asset.file) body.append('file', asset.file, asset.name);
-  else body.append('file', { uri: asset.uri, name: asset.name, type: asset.mimeType || 'application/octet-stream' } as unknown as Blob);
-  const response = await fetch(url, { method: 'POST', headers, body });
+  else if (asset.base64) {
+    const bytes = Uint8Array.from(atob(asset.base64), character => character.charCodeAt(0));
+    body.append('file', new Blob([bytes], { type: 'image/jpeg' }), asset.name.replace(/\.[^.]+$/, '') + '.jpg');
+  } else body.append('file', new File(asset.uri), asset.name);
+  const response = await fetch(url, { method: 'POST', headers, body, signal });
   const data = await response.json();
   if (!response.ok) throw new Error(data.message || 'Unable to upload attachment.');
   return data.attachment;

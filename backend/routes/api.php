@@ -224,6 +224,11 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':sheets'])->group(
     Route::put('/sheets/{sheet}', [SheetController::class, 'update'])->whereNumber('sheet');
     Route::patch('/sheets/{sheet}', [SheetController::class, 'rename'])->whereNumber('sheet');
     Route::delete('/sheets/{sheet}', [SheetController::class, 'destroy'])->whereNumber('sheet');
+    Route::get('/sheets/{sheet}/conversations', [SheetCommentController::class, 'conversations'])->whereNumber('sheet');
+    Route::post('/sheets/{sheet}/conversations', [SheetCommentController::class, 'storeSheet'])->whereNumber('sheet');
+    Route::get('/sheets/{sheet}/attachments', [SheetAttachmentController::class, 'indexSheet'])->whereNumber('sheet');
+    Route::post('/sheets/{sheet}/attachments', [SheetAttachmentController::class, 'storeSheet'])->whereNumber('sheet');
+    Route::get('/sheets/{sheet}/attachments/{attachment}/file', [SheetAttachmentController::class, 'sheetFile'])->whereNumber(['sheet', 'attachment']);
     Route::get('/sheets/{sheet}/rows/{row}/comments', [SheetCommentController::class, 'index'])->whereNumber('sheet')->where('row', '[a-zA-Z0-9_-]{1,100}');
     Route::post('/sheets/{sheet}/rows/{row}/comments', [SheetCommentController::class, 'store'])->whereNumber('sheet')->where('row', '[a-zA-Z0-9_-]{1,100}');
     Route::get('/sheets/{sheet}/rows/{row}/attachments', [SheetAttachmentController::class, 'index'])->whereNumber('sheet')->where('row', '[a-zA-Z0-9_-]{1,100}');

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CheckoutPaymentInstructions } from '@/components/checkout-payment-instructions';
 import { ApiError } from '../../services/api';
 import { customerDrafts, Billing, CartItem, CartQuote, cartRequest, validateBilling } from '../../services/cart';
 import { newPaymentReference, paymentMethods, type PaymentMethod } from '../../services/subscriptionPayments';
@@ -169,8 +170,8 @@ export default function CartScreen() {
         <SymbolView name={{ ios: 'cart', android: 'shopping_cart', web: 'shopping_cart' }} size={48} tintColor={theme.main} />
         <Text accessibilityRole="header" style={styles.heading}>Your cart is empty</Text>
         <Text style={styles.muted}>Your pending plans will appear here.</Text>
-        <Pressable accessibilityRole="button" style={styles.primary} onPress={() => router.replace('/subscriptions')}>
-          <Text style={styles.white}>View Subscriptions</Text>
+        <Pressable accessibilityRole="button" style={styles.primary} onPress={() => router.replace('/marketplace')}>
+          <Text style={styles.white}>Explore Marketplace</Text>
         </Pressable>
       </View> : <>
         <View style={styles.row}>
@@ -229,6 +230,7 @@ export default function CartScreen() {
         {fields.map((field) => <View key={field.key} style={styles.field}><Text style={styles.label}>{field.label}{field.optional ? '' : ' *'}</Text><TextInput accessibilityLabel={field.label} value={billing[field.key]} onChangeText={(value) => setBilling((current) => ({ ...current, [field.key]: value }))} editable={!saving} maxLength={field.max} keyboardType={field.key === 'email' ? 'email-address' : field.key === 'phone' ? 'phone-pad' : 'default'} autoCapitalize={field.key === 'email' ? 'none' : 'sentences'} style={styles.input} /></View>)}
         <Text accessibilityRole="header" style={styles.heading}>Payment Method</Text>
         {paymentMethods.map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: option === method }} disabled={saving} onPress={() => setMethod(option)} style={[styles.method, option === method && styles.selected]}><Text style={styles.name}>{option}</Text>{option === method && <Text style={styles.link}>✓</Text>}</Pressable>)}
+        <CheckoutPaymentInstructions method={method} />
         <Text style={styles.muted}>Submitting saves your order and billing details. No payment is taken.</Text>
         {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
         <Pressable accessibilityRole="button" disabled={saving || !quote} onPress={submit} style={[styles.primary, (saving || !quote) && styles.disabled]}><Text style={styles.white}>{saving ? 'Submitting…' : quote ? 'Submit Order · ' + money(quote.total) : 'Submit Order'}</Text></Pressable>
