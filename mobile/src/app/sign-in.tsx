@@ -1,6 +1,6 @@
 import { type AppColors, useAppStyles } from '@/hooks/use-app-colors';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
@@ -10,7 +10,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ApiError, apiRequest } from '../../services/api';
 import { getAuthToken, removeAuthToken, saveAuthToken } from '../../services/authStorage';
-import { signInWithProvider, type SocialProvider } from '../../services/socialSignIn';
+import { prepareBrowserGoogle } from '../../services/browserGoogle';
+import { handleExpoGoogleSignIn, signInWithProvider, type SocialProvider } from '../../services/socialSignIn';
 
 const icons = {
   email: require('@/assets/images/sign-in/email.svg'),
@@ -27,6 +28,8 @@ const secondary = '#4b5b73';
 export default function SignInScreen() {
   const styles = useAppStyles(createStyles);
   const router = useRouter();
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
+  const destination = returnTo === 'marketplace' ? '/marketplace' as const : '/dashboard' as const;
   const { bottom } = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,11 +37,13 @@ export default function SignInScreen() {
   const [message, setMessage] = useState('');
   const [restoring, setRestoring] = useState(true);
   const [busy, setBusy] = useState(false);
+  const { expoGoogle, expoRemember } = useLocalSearchParams<{ expoGoogle?: string; expoRemember?: string }>();
   const [logo, setLogo] = useState<string | null>(null);
   const requestRef = useRef<AbortController | null>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
+    if (Platform.OS === 'web') void prepareBrowserGoogle().catch(() => {});
     const controller = new AbortController();
     const { signal } = controller;
     const timeout = setTimeout(() => {
@@ -54,7 +59,7 @@ export default function SignInScreen() {
         const token = await getAuthToken();
         if (!token || signal.aborted) return;
         const result = await apiRequest<{ user?: { id: number } }>('/user', { token, signal });
-        if (!signal.aborted && result?.user?.id) router.replace('/dashboard');
+        if (!signal.aborted && result?.user?.id) router.replace('destination');
       } catch (error) {
         if (!signal.aborted && error instanceof ApiError && error.status === 401) {
           await removeAuthToken().catch(() => {});
@@ -70,9 +75,9 @@ export default function SignInScreen() {
       controller.abort();
       requestRef.current?.abort();
     };
-  }, [router]);
+  }, [router, destination]);
 
-  async function authenticate(request: (signal: AbortSignal) => Promise<{ token: string } | null>, provider?: SocialProvider) {
+  async function authenticate(request: (signal: AbortSignal) => Promise<{ token: string; apiUrl?: string } | null>, provider?: SocialProvider) {
     if (restoring || requestRef.current) return;
     const controller = new AbortController();
     requestRef.current = controller;
@@ -90,8 +95,8 @@ export default function SignInScreen() {
       if (typeof result.token !== 'string' || !result.token.trim()) {
         throw new Error('Unable to sign in. Please try again.');
       }
-      await saveAuthToken(result.token, false);
-      if (!controller.signal.aborted) router.replace('/dashboard');
+      await saveAuthToken(result.token, false, provider && result.apiUrl);
+      if (!controller.signal.aborted) router.replace('destination');
     } catch (error) {
       if (timedOut) {
         setMessage('Sign-in timed out. Check your connection and try again.');
@@ -112,6 +117,14 @@ export default function SignInScreen() {
       if (!controller.signal.aborted || timedOut) setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (__DEV__ && expoGoogle) {
+      void handleExpoGoogleSignIn(expoGoogle, undefined, expoRemember === '1').catch(() => {
+        setMessage('Unable to return to Expo Go. Please start Google sign-in again.');
+      });
+    }
+  }, [expoGoogle, expoRemember]);
 
   function submit() {
     if (restoring || requestRef.current) return;
@@ -277,9 +290,9 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
     borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
   },
   providerIcon: { position: 'absolute', left: 20, width: 20, height: 20 },
-  providerText: { color: theme.buttonText ?? '#0d1627', flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  providerText: { color: '#0d1627', flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   footer: { marginTop: 22, color: '#0d1627', textAlign: 'center', fontSize: 14, lineHeight: 21 },
-  signUp: { color: theme.link ?? '#176672', fontWeight: '700' },
+  signUp: { color: theme.buttonText ?? '#176672', fontWeight: '700' },
   message: { color: '#b42318', fontSize: 14, marginBottom: 16 },
   waves: { position: 'absolute', bottom: 0, left: 0, right: 0 },
 });
