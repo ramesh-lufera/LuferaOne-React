@@ -9,7 +9,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const icon = (ios: string, material: string) => ({ ios, android: material, web: material } as SymbolViewProps['name']);
 const groups = [
   { title: 'Business', items: [
+    { label: 'Marketplace', symbol: icon('storefront', 'storefront'), description: 'Discover products, compare plans and find your next tool' },
     { label: 'Sheets', symbol: icon('tablecells', 'table_chart'), description: 'Create sheets, edit rows and collaborate' },
+    { label: 'Form Builder', symbol: icon('list.clipboard', 'assignment'), description: 'Build forms and collect responses in Sheets' },
     { label: 'Activity Log', symbol: icon('clock.arrow.circlepath', 'history'), description: 'Review account and business activity' },
     { label: 'Products', symbol: icon('shippingbox', 'inventory_2'), description: 'View plans and add-ons' },
     { label: 'Buy for Customer', symbol: icon('cart', 'shopping_cart'), description: 'Purchase on behalf of a customer' },
@@ -56,7 +58,7 @@ export default function MoreScreen() {
             <Text accessibilityRole="header" style={styles.groupTitle}>{group.title}</Text>
             <View style={styles.card}>
               {group.items.map(item => (
-                <Pressable key={item.label} accessibilityRole="button" onPress={() => item.label === 'Products' ? router.push('/products') : item.label === 'Buy for Customer' ? router.push('/buy-for-customer') : item.label === 'Currencies' ? router.push('/currencies') : item.label === 'Theme Colors' ? router.push('/theme-colors') : item.label === 'Sheets' ? router.push('/sheets') : item.label === 'Activity Log' ? router.push('/activity-log') : item.label === 'Roles and Permissions' ? router.push('/roles-permissions') : item.label === 'Terms and Conditions' || item.label === 'Privacy Policy' ? router.push({ pathname: '/legal-policy', params: { kind: item.label === 'Privacy Policy' ? 'privacy-policy' : 'terms-conditions' } }) : setSection(item.label)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                <Pressable key={item.label} accessibilityRole="button" onPress={() => item.label === 'Marketplace' ? router.push('/marketplace') : item.label === 'Products' ? router.push('/products') : item.label === 'Buy for Customer' ? router.push('/buy-for-customer') : item.label === 'Currencies' ? router.push('/currencies') : item.label === 'Theme Colors' ? router.push('/theme-colors') : item.label === 'Sheets' ? router.push('/sheets') : item.label === 'Form Builder' ? router.push('/form-builder') : item.label === 'Activity Log' ? router.push('/activity-log') : item.label === 'Roles and Permissions' ? router.push('/roles-permissions') : item.label === 'Terms and Conditions' || item.label === 'Privacy Policy' ? router.push({ pathname: '/legal-policy', params: { kind: item.label === 'Privacy Policy' ? 'privacy-policy' : 'terms-conditions' } }) : setSection(item.label)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
                   <View style={styles.icon}><SymbolView name={item.symbol} size={24} tintColor={theme.focusIcon ?? theme.main} /></View>
                   <View style={styles.copy}><Text style={styles.label}>{item.label}</Text><Text style={styles.description}>{item.description}</Text></View>
                   <SymbolView name={icon('chevron.right', 'chevron_right')} size={20} tintColor="#899298" />
@@ -90,7 +92,7 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, minHeight: 64, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e7edef' },
   icon: { width: 40, height: 40, backgroundColor: theme.focus ?? '#e8f7f7', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, gap: 4 },
-  label: { flexShrink: 1, flexGrow: 1, color: theme.buttonText ?? '#14222c', fontSize: 16, fontWeight: '600' },
+  label: { flexShrink: 1, flexGrow: 1, color: '#14222c', fontSize: 16, fontWeight: '600' },
   description: { color: '#697982', fontSize: 13, lineHeight: 19 },
   pressed: { opacity: 0.5 },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 28 },
@@ -98,5 +100,5 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   dialogTitle: { color: '#14222c', fontSize: 21, fontWeight: '600' },
   dialogCopy: { color: '#52616c', fontSize: 16, lineHeight: 24 },
   close: { backgroundColor: theme.main, padding: 14, borderRadius: 12, alignItems: 'center' },
-  closeText: { color: theme.buttonText ?? theme.onMain, fontSize: 16, fontWeight: '600' },
+  closeText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });

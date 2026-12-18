@@ -1,6 +1,6 @@
 import { type AppColors, useAppStyles } from '@/hooks/use-app-colors';
 import { Image } from 'expo-image';
-import { Link, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -11,7 +11,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ApiError, apiRequest } from '../../services/api';
 import { saveAuthToken } from '../../services/authStorage';
-import { signInWithProvider, type SocialProvider } from '../../services/socialSignIn';
+import { prepareBrowserGoogle } from '../../services/browserGoogle';
+import { handleExpoGoogleSignIn, signInWithProvider, type SocialProvider } from '../../services/socialSignIn';
 
 const icons = {
   waves: require('@/assets/images/sign-in/waves.svg'),
@@ -53,8 +54,20 @@ export default function SignUpScreen() {
   const [statusPath, setStatusPath] = useState<string>();
   const [busy, setBusy] = useState<'form' | SocialProvider>();
   const request = useRef<AbortController | null>(null);
+  const { expoGoogle, expoTerms, expoRemember } = useLocalSearchParams<{
+    expoGoogle?: string; expoTerms?: string; expoRemember?: string;
+  }>();
 
   useEffect(() => {
+    if (__DEV__ && expoGoogle && (expoTerms === '0' || expoTerms === '1')) {
+      void handleExpoGoogleSignIn(expoGoogle, { terms: expoTerms === '1' }, expoRemember === '1').catch(() => {
+        setMessage('Unable to return to Expo Go. Please start Google sign-up again.');
+      });
+    }
+  }, [expoGoogle, expoTerms, expoRemember]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') void prepareBrowserGoogle().catch(() => {});
     const controller = new AbortController();
     apiRequest<{ images?: { logo_url?: string | null } }>('/auth/branding', { signal: controller.signal })
       .then((branding) => {
@@ -210,7 +223,7 @@ export default function SignUpScreen() {
       const result = await signInWithProvider(provider, false, controller.signal, { terms });
       if (!result || controller.signal.aborted) return;
       if (!result.token) throw new Error('Unable to finish sign-up. Please try again.');
-      await saveAuthToken(result.token, false);
+      await saveAuthToken(result.token, false, result.apiUrl);
       if (!controller.signal.aborted) router.replace('/dashboard');
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -383,9 +396,9 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
     borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
   },
   providerIcon: { position: 'absolute', left: 20, width: 20, height: 20 },
-  providerText: { color: theme.buttonText ?? '#0d1627', flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  providerText: { color: '#0d1627', flexShrink: 1, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   footer: { marginTop: 22, color: '#0d1627', textAlign: 'center', fontSize: 14, lineHeight: 21 },
-  link: { color: theme.link ?? '#176672', fontWeight: '700' },
+  link: { color: theme.buttonText ?? '#176672', fontWeight: '700' },
   message: { color: '#b42318', fontSize: 14, marginBottom: 16 },
   invalid: { borderColor: '#b42318' },
   terms: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 16, marginBottom: 8, gap: 12 },

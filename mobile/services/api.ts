@@ -1,7 +1,14 @@
+import { getSessionApiUrl } from './authStorage';
+
 const API_URL = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+
+export function apiUrlForToken(token?: string) {
+  return getSessionApiUrl(token) ?? API_URL;
+}
 
 type ApiOptions = RequestInit & {
   token?: string;
+  baseUrl?: string;
 };
 
 export class ApiError extends Error {
@@ -18,14 +25,15 @@ export async function apiRequest<T>(
   endpoint: string,
   options: ApiOptions = {}
 ): Promise<T> {
-  if (!API_URL) throw new Error('EXPO_PUBLIC_API_URL is missing.');
-  const { token, headers, ...requestOptions } = options;
+  const { token, headers, baseUrl = apiUrlForToken(token), ...requestOptions } = options;
+  if (!baseUrl) throw new Error('EXPO_PUBLIC_API_URL is missing.');
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await fetch(`${baseUrl}${endpoint}`, {
     ...requestOptions,
     headers: {
       Accept: 'application/json',
-      'Content-Type': 'application/json',
+      ...(typeof FormData !== 'undefined' && requestOptions.body instanceof FormData
+        ? {} : { 'Content-Type': 'application/json' }),
       ...(token
         ? { Authorization: `Bearer ${token}` }
         : {}),
