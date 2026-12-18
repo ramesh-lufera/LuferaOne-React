@@ -1,3 +1,4 @@
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -15,6 +16,8 @@ type ManageDetail = SubscriptionDetail;
 const renewNotice = () => Alert.alert('Renew Subscription', 'Renewal is not available yet, just as in the web app.');
 
 export default function ManageSubscriptionScreen() {
+  const { user } = useCurrentUser();
+  const canReviewOrders = !!user && user.role !== 'user';
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,7 +47,7 @@ export default function ManageSubscriptionScreen() {
   }, [id, retry]);
 
   async function reviewOrder(action: 'approve' | 'reject') {
-    if (!detail || !detail.can_manage || request.current) return;
+    if (!canReviewOrders || !detail || !detail.can_manage || request.current) return;
     const controller = new AbortController();
     request.current = controller; setBusy(true); setActionError(''); setNotice('');
     try {
@@ -107,6 +110,7 @@ export default function ManageSubscriptionScreen() {
           </Pressable>)}
           {!detail.can_record_payment && <Text style={styles.subtitle}>You do not have permission to record payments.</Text>}
         </View>
+        {canReviewOrders && detail.can_manage && <>
         <View style={styles.divider} />
         <View style={styles.section}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Order Approvals Management</Text>
@@ -124,6 +128,7 @@ export default function ManageSubscriptionScreen() {
             <Pressable accessibilityRole="button" disabled={!canReview || busy || detail.approval_status === 'rejected'} onPress={() => { setReview('reject'); setActionError(''); }} style={[styles.primary, styles.reviewButton, styles.reject, (!canReview || busy || detail.approval_status === 'rejected') && styles.pressed]}><Text style={styles.buttonText}>Reject</Text></Pressable>
           </View>}
         </View>
+        </>}
       </>}
     </ScrollView>
     {paymentMethod && detail ? <SubscriptionPaymentModal subscriptionId={detail.id} method={paymentMethod} onClose={() => setPaymentMethod(null)} onSaved={() => { setPaymentMethod(null); setNotice('Payment recorded successfully.'); setRetry((value) => value + 1); }} /> : null}
