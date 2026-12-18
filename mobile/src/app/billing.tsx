@@ -6,11 +6,12 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BillingPage, Currency, Invoice, Payment, billingMoney, billingRequest, invoicePage } from '../../services/billing';
+import { BillingPage, Currency, Invoice, Payment, invoiceHtml, billingMoney, billingRequest, invoicePage } from '../../services/billing';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { listBillingDownloads, openBillingDownload, printBillingDownload, shareBillingDownload, type BillingDownload } from '../../services/billingDownloads';
-import { exportInvoices, printInvoices } from '../../services/invoiceExport';
+import { exportInvoices, inlineLogos, printBillingHtml } from '../../services/invoiceExport';
 import { exportPaymentReceipt, loadPaymentReceipt, printPaymentReceipt } from '../../services/paymentReceipt';
+import InvoicePreview from '@/components/invoice-preview';
 import { subscriptionDate } from '../../services/subscriptions';
 
 type Tab = 'Invoices' | 'Payments';
@@ -37,6 +38,7 @@ export default function BillingScreen() {
 }
 
 function BillingContent({ tab }: { tab: Tab }) {
+  const insets = useSafeAreaInsets();
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const { user } = useCurrentUser();
@@ -50,6 +52,8 @@ function BillingContent({ tab }: { tab: Tab }) {
   const [downloading, setDownloading] = useState(false);
   const [exportError, setExportError] = useState('');
   const [progress, setProgress] = useState('');
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  const [printingPreview, setPrintingPreview] = useState(false);
   const [selected, setSelected] = useState<Row | null>(null);
   const downloadRequest = useRef<AbortController | null>(null);
   const loadingRef = useRef(false);
@@ -91,7 +95,11 @@ function BillingContent({ tab }: { tab: Tab }) {
       if (!controller.signal.aborted) {
         if (!invoices.length) throw new Error('No invoices to download.');
         setProgress('Preparing PDF…');
-        if (printing) { await printInvoices(invoices, currency); return; }
+        if (printing) {
+          const html = invoiceHtml(await inlineLogos(invoices), currency);
+          if (!controller.signal.aborted) setPreviewHtml(html);
+          return;
+        }
         if (!user?.email) throw new Error('Your account is still loading. Please try again.');
         const result = await exportInvoices(invoices, currency, user.email);
         if (result.saved && !controller.signal.aborted) Alert.alert('PDF saved', `${result.filename} is available in Billing & Invoices → Downloads.`);
@@ -121,6 +129,14 @@ function BillingContent({ tab }: { tab: Tab }) {
     }
   }
 
+  async function printPreview() {
+    if (!previewHtml || printingPreview) return;
+    setPrintingPreview(true); setExportError('');
+    try { await printBillingHtml(previewHtml); }
+    catch (failure) { setExportError(failure instanceof Error ? failure.message : 'Unable to print invoice. Please try again.'); }
+    finally { setPrintingPreview(false); }
+  }
+
   const money = (amount: number) => currency ? billingMoney(amount, currency) : '—';
   return <View style={styles.content}>
     {error ? <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.retry}><Text style={styles.link}>Try again</Text></Pressable></View> : null}
@@ -138,8 +154,17 @@ function BillingContent({ tab }: { tab: Tab }) {
       {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
       <Pressable accessibilityRole="button" disabled={downloading || !currency || rows.length === 0 || loading} onPress={() => download()} style={({ pressed }) => [styles.downloadButton, (pressed || downloading || !currency || rows.length === 0 || loading) && styles.pressed]}><Text style={styles.downloadText}>{downloading ? progress || 'Preparing PDF…' : 'Download All'}</Text></Pressable>
     </View>}
-    <Modal visible={selected !== null} transparent animationType="slide" onRequestClose={() => { if (!downloading) setSelected(null); }}>
-      <View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}><ScrollView contentContainerStyle={styles.dialogContent}>
+    <Modal visible={selected !== null} transparent animationType="slide" onRequestClose={() => { if (!downloading && !printingPreview) { if (previewHtml) setPreviewHtml(null); else setSelected(null); } }}>
+      {previewHtml ? <View style={[styles.previewScreen, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
+        <View style={styles.previewToolbar}><Text accessibilityRole="header" style={styles.dialogTitle}>Invoice preview</Text>
+          <Pressable accessibilityRole="button" disabled={printingPreview} onPress={() => setPreviewHtml(null)} style={styles.close}><Text style={styles.link}>Back</Text></Pressable>
+        </View>
+        <InvoicePreview html={previewHtml} />
+        <View style={styles.previewActions}>
+          {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
+          <Pressable accessibilityRole="button" disabled={printingPreview} onPress={() => void printPreview()} style={[styles.downloadButton, printingPreview && styles.pressed]}><Text style={styles.downloadText}>{printingPreview ? 'Opening print…' : 'Print'}</Text></Pressable>
+        </View>
+      </View> : <View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}><ScrollView contentContainerStyle={styles.dialogContent}>
         <Text accessibilityRole="header" style={styles.dialogTitle}>{selected?.title}</Text>
         {selected?.invoice ? <>
           <Text style={styles.muted}>{selected.invoice.customer_name}</Text>
@@ -147,14 +172,14 @@ function BillingContent({ tab }: { tab: Tab }) {
           {selected.invoice.items.map((item, index) => <View key={index} style={styles.fact}><Text style={[styles.muted, styles.rowCopy]}>{item.description}</Text><Text style={styles.factValue}>{money(item.line_total_cents)}</Text></View>)}
           {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
           <Pressable accessibilityRole="button" disabled={downloading} onPress={() => download(selected.invoice)} style={styles.downloadButton}><Text style={styles.downloadText}>{downloading ? 'Preparing PDF…' : 'Download PDF'}</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => download(selected.invoice, true)} style={styles.downloadButton}><Text style={styles.downloadText}>Print invoice</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => download(selected.invoice, true)} style={styles.downloadButton}><Text style={styles.downloadText}>View and Print</Text></Pressable>
         </> : selected?.payment ? <>
           {[['Service', selected.payment.service || '—'], ['Invoice ID', selected.payment.invoice_number || String(selected.payment.invoice_id)], ['Customer', selected.payment.title], ['Amount', money(selected.payment.amount_cents)], ['Date', subscriptionDate(selected.payment.paid_at)], ['Method', selected.payment.payment_method], ['Remarks', selected.payment.remarks]].map(([label, value]) => <View key={label} style={styles.paymentFact}><Text style={styles.muted}>{label}</Text><Text style={styles.factValue}>{value}</Text></View>)}
           {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
           <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => downloadReceipt(selected.payment!)} style={({ pressed }) => [styles.downloadButton, (pressed || downloading || !currency) && styles.pressed]}><Text style={styles.downloadText}>{downloading ? 'Preparing receipt…' : 'Payment Receipt'}</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => downloadReceipt(selected.payment!, true)} style={styles.downloadButton}><Text style={styles.downloadText}>Print receipt</Text></Pressable>
         </> : null}
-      </ScrollView><Pressable accessibilityRole="button" disabled={downloading} onPress={() => setSelected(null)} style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View></View>
+      </ScrollView><Pressable accessibilityRole="button" disabled={downloading} onPress={() => setSelected(null)} style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View></View>}
     </Modal>
   </View>;
 }
@@ -203,5 +228,6 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   content: { flex: 1 }, list: { paddingBottom: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 17, borderBottomWidth: 1, borderBottomColor: '#e9eff2' }, documentIcon: { width: 43, height: 43, borderRadius: 22, backgroundColor: '#edf2fc', alignItems: 'center', justifyContent: 'center' }, rowCopy: { flex: 1, minWidth: 0, gap: 5 }, invoiceNumber: { fontSize: 15, color: '#14222c', fontWeight: '600' }, summary: { fontSize: 12, color: '#43545e' }, paymentMethod: { color: '#72818b', fontSize: 12 }, badge: { paddingVertical: 5, paddingHorizontal: 9, borderRadius: 20, backgroundColor: '#e4f9e8', maxWidth: 92 }, status: { color: '#247142', fontSize: 12 }, pendingBadge: { backgroundColor: '#fff4dd' }, pendingText: { color: '#926820' },
   downloadSection: { gap: 15, paddingTop: 16 }, downloadHint: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 15, backgroundColor: theme.focus ?? '#e3f9f9', padding: 14 }, downloadIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: theme.focus ?? '#d5f4f4' }, hintText: { flex: 1, color: '#25434d', fontSize: 14, lineHeight: 21 }, downloadButton: { minHeight: 48, borderWidth: 1, borderColor: theme.accent ?? '#009394', borderRadius: 18, padding: 13, alignItems: 'center', justifyContent: 'center' }, downloadText: { fontSize: 16, fontWeight: '600', color: theme.buttonText ?? '#00848b', textAlign: 'center' },
   empty: { paddingVertical: 45, alignItems: 'center' }, muted: { fontSize: 14, color: '#72818b', lineHeight: 21 }, error: { color: '#b63b35', fontSize: 14 }, notice: { padding: 12, gap: 6 }, retry: { paddingVertical: 10 }, link: { color: theme.buttonText ?? '#008e91', fontSize: 16, fontWeight: '600' }, loadMore: { minHeight: 50, alignItems: 'center', justifyContent: 'center' }, pressed: { opacity: 0.5 },
+  previewScreen: { flex: 1, backgroundColor: '#fff', paddingTop: 32, paddingBottom: 24 }, previewToolbar: { paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, previewActions: { padding: 20, gap: 12 },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 24 }, dialog: { width: '100%', maxWidth: 440, maxHeight: '85%', backgroundColor: '#fff', padding: 22, borderRadius: 22, gap: 14 }, dialogContent: { gap: 18 }, dialogTitle: { fontSize: 22, color: '#14222c', fontWeight: '600' }, fact: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', alignItems: 'center' }, factValue: { fontSize: 15, color: '#263b45', flexShrink: 1 }, paymentFact: { gap: 4 }, close: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

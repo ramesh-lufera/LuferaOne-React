@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { useSubscriptions } from '@/hooks/use-subscriptions';
 import { SubscriptionStatus, subscriptionDate, subscriptionLabel, subscriptionPrice } from '../../services/subscriptions';
 
@@ -19,6 +20,7 @@ const themes = [
 ];
 
 export default function SubscriptionsScreen() {
+  const { user } = useCurrentUser();
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
@@ -73,7 +75,7 @@ export default function SubscriptionsScreen() {
         { label: 'Subscriptions', symbol: icon('calendar', 'event'), action: () => {} },
         { label: 'Customers', symbol: icon('person', 'person_outline'), action: () => router.replace('/customers') },
         { label: 'More', symbol: icon('line.3.horizontal', 'menu'), action: () => router.replace('/more') },
-      ].map((tab) => <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'Subscriptions' }} onPress={tab.action} style={styles.tab}><SymbolView name={tab.symbol} size={25} tintColor={tab.label === 'Subscriptions' ? theme.main : '#5d6872'} /><Text style={[styles.tabLabel, tab.label === 'Subscriptions' && styles.link]}>{tab.label}</Text></Pressable>)}
+      ].filter(tab => tab.label !== 'Customers' || (!!user && user.role !== 'user')).map((tab) => <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'Subscriptions' }} onPress={tab.action} style={styles.tab}><SymbolView name={tab.symbol} size={25} tintColor={tab.label === 'Subscriptions' ? theme.main : '#5d6872'} /><Text style={[styles.tabLabel, tab.label === 'Subscriptions' && styles.link]}>{tab.label}</Text></Pressable>)}
     </View>
     <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}><View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}><Text accessibilityRole="header" style={styles.dialogTitle}>Filter subscriptions</Text>{filters.map((option) => <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: filter === option.value }} onPress={() => { setFilter(option.value); setFilterOpen(false); }} style={styles.filterOption}><Text style={[styles.optionText, filter === option.value && styles.link, theme.buttonLabel]}>{option.label} ({count(option.value)})</Text>{filter === option.value && <Text style={styles.link}>✓</Text>}</Pressable>)}<Pressable accessibilityRole="button" onPress={() => setFilterOpen(false)} style={styles.close}><Text style={styles.selectedText}>Close</Text></Pressable></View></View></Modal>
 

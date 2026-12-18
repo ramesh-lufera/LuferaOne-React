@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { apiRequest } from '../../services/api';
 import { getAuthToken } from '../../services/authStorage';
 
-type CurrentUser = { name: string; email: string };
+type CurrentUser = { name: string; email: string; role: string };
 
 export function useCurrentUser() {
   const [user, setUser] = useState<CurrentUser | null>(null);

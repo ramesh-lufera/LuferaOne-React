@@ -59,7 +59,7 @@ export default function SignInScreen() {
         const token = await getAuthToken();
         if (!token || signal.aborted) return;
         const result = await apiRequest<{ user?: { id: number } }>('/user', { token, signal });
-        if (!signal.aborted && result?.user?.id) router.replace('destination');
+        if (!signal.aborted && result?.user?.id) router.replace(destination);
       } catch (error) {
         if (!signal.aborted && error instanceof ApiError && error.status === 401) {
           await removeAuthToken().catch(() => {});
@@ -96,7 +96,7 @@ export default function SignInScreen() {
         throw new Error('Unable to sign in. Please try again.');
       }
       await saveAuthToken(result.token, false, provider && result.apiUrl);
-      if (!controller.signal.aborted) router.replace('destination');
+      if (!controller.signal.aborted) router.replace(destination);
     } catch (error) {
       if (timedOut) {
         setMessage('Sign-in timed out. Check your connection and try again.');

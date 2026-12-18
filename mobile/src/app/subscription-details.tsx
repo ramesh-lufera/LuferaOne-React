@@ -1,3 +1,4 @@
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -12,6 +13,8 @@ import { SubscriptionSupportModal } from '@/components/subscription-support-moda
 
 
 export default function SubscriptionDetailsScreen() {
+  const { user } = useCurrentUser();
+  const canReviewOrders = !!user && user.role !== 'user';
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -39,7 +42,7 @@ export default function SubscriptionDetailsScreen() {
 
   async function update(action: 'cancel' | 'approve') {
     if (!detail || mutation.current) return;
-    if (action === 'approve' && (!detail.can_manage || detail.status !== 'pending' || !detail.checkout_reference.startsWith('CHK-'))) return;
+    if (action === 'approve' && (!canReviewOrders || !detail.can_manage || detail.status !== 'pending' || !detail.checkout_reference.startsWith('CHK-'))) return;
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true); setActionError(''); setNotice('');
@@ -97,7 +100,7 @@ export default function SubscriptionDetailsScreen() {
           {detail.status === 'pending' ? <>
             {detail.can_resume ? <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/cart', params: { subscription: String(detail.id) } })} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><Text style={styles.primaryText}>Continue to Cart</Text></Pressable> : <View style={styles.pendingOrder}><Text style={styles.pendingOrderTitle}>Pending Order</Text><Text style={styles.muted}>{detail.checkout_reference.startsWith('CHK-') ? 'Awaiting approval' : 'Customer checkout'}</Text></View>}
             {detail.upgrade && <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/subscription-upgrade', params: { id: String(detail.upgrade!.from_subscription_id) } })} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}><Text style={styles.primaryText}>Continue upgrade payment</Text></Pressable>}
-            {!detail.can_resume && detail.checkout_reference.startsWith('CHK-') ? <>
+            {canReviewOrders && detail.can_manage && !detail.can_resume && detail.checkout_reference.startsWith('CHK-') ? <>
               <Pressable accessibilityRole="button" disabled={!detail.can_manage || busy} onPress={() => { setActionError(''); setPanel('approve'); }} style={({ pressed }) => [styles.primary, (pressed || !detail.can_manage || busy) && styles.pressed]}><Text style={styles.primaryText}>Approve Order</Text></Pressable>
               {!detail.can_manage && <Text style={styles.note}>Only subscription administrators can approve orders.</Text>}
             </> : null}

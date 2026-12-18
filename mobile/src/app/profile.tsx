@@ -84,7 +84,7 @@ export default function ProfileScreen() {
         </Pressable>
       </ScrollView>
       <View style={[styles.navigation, { paddingBottom: insets.bottom + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
-        {tabs.map((tab) => (
+        {tabs.filter(tab => tab.label !== 'Customers' || (!!user && user.role !== 'user')).map((tab) => (
           <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? router.replace('/more') : tab.label === 'Customers' ? router.replace('/customers') : setSection(tab.label)} style={styles.tab}>
             <SymbolView name={tab.icon} size={25} tintColor={tab.label === 'More' ? theme.main : '#5d6872'} />
             <Text style={[styles.tabLabel, tab.label === 'More' && styles.active]}>{tab.label}</Text>
