@@ -1,5 +1,5 @@
 import { amountInWords, billingMoney, billingRequest, getInvoice, type Currency, type Invoice, type Payment } from './billing';
-import { exportPdf, inlineLogos } from './invoiceExport';
+import { exportPdf, inlineLogos, printBillingHtml } from './invoiceExport';
 
 export type PaymentReceipt = { payment: Payment; invoice: Invoice };
 export async function loadPaymentReceipt(id: number, signal: AbortSignal): Promise<PaymentReceipt> {
@@ -44,8 +44,13 @@ export function paymentReceiptHtml({ payment, invoice }: PaymentReceipt, currenc
   </article></body></html>`;
 }
 
-export async function exportPaymentReceipt(receipt: PaymentReceipt, currency: Currency) {
+export async function exportPaymentReceipt(receipt: PaymentReceipt, currency: Currency, email?: string) {
   const [invoice] = await inlineLogos([receipt.invoice]);
   const filename = `Payment-Receipt-${receipt.payment.reference.replace(/[^a-zA-Z0-9_-]/g, '-') || receipt.payment.id}.pdf`;
-  return exportPdf(paymentReceiptHtml({ ...receipt, invoice }, currency), filename);
+  return exportPdf(paymentReceiptHtml({ ...receipt, invoice }, currency), filename, email);
+}
+
+export async function printPaymentReceipt(receipt: PaymentReceipt, currency: Currency) {
+  const [invoice] = await inlineLogos([receipt.invoice]);
+  await printBillingHtml(paymentReceiptHtml({ ...receipt, invoice }, currency));
 }

@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
+import { saveBillingDownload } from './billingDownloads';
 import { Currency, Invoice, invoiceHtml } from './billing';
 
 export function invoiceFilename(invoices: Invoice[]) {
@@ -33,14 +34,14 @@ export async function inlineLogos(invoices: Invoice[]) {
   return Promise.all(invoices.map(async invoice => ({ ...invoice, company_logo_url: await load(invoice.company_logo_url), invoice_settings_logo_url: await load(invoice.invoice_settings_logo_url) })));
 }
 
-export async function exportInvoices(invoices: Invoice[], currency: Currency): Promise<{ saved: boolean; filename: string }> {
+export async function exportInvoices(invoices: Invoice[], currency: Currency, email?: string): Promise<{ saved: boolean; filename: string }> {
   if (!invoices.length) throw new Error('No invoices to download.');
   const filename = invoiceFilename(invoices);
   const prepared = Platform.OS === 'web' ? invoices : await inlineLogos(invoices);
-  return exportPdf(invoiceHtml(prepared, currency), filename);
+  return exportPdf(invoiceHtml(prepared, currency), filename, email);
 }
 
-export async function exportPdf(html: string, filename: string): Promise<{ saved: boolean; filename: string }> {
+export async function exportPdf(html: string, filename: string, email?: string): Promise<{ saved: boolean; filename: string }> {
   if (Platform.OS === 'web') {
     const preview = window.open('', '_blank');
     if (!preview) throw new Error('Allow popups to save invoices as PDF.');
@@ -52,6 +53,10 @@ export async function exportPdf(html: string, filename: string): Promise<{ saved
   // Use the returned bytes instead of handing that path to the sharing module.
   const result = await Print.printToFileAsync({ html, base64: true, width: 595.28, height: 841.89 });
   if (!result.base64) throw new Error('Unable to generate the PDF. Please try again.');
+  if (email) {
+    await saveBillingDownload(email, filename, result.base64);
+    return { saved: true, filename };
+  }
   if (Platform.OS === 'android') {
     const permission = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
     if (!permission.granted) return { saved: false, filename };
@@ -68,4 +73,18 @@ export async function exportPdf(html: string, filename: string): Promise<{ saved
     await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: filename });
   } finally { await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {}); }
   return { saved: false, filename };
+}
+
+export async function printBillingHtml(html: string) {
+  if (Platform.OS === 'web') {
+    const preview = window.open('', '_blank');
+    if (!preview) throw new Error('Allow popups to print this document.');
+    preview.document.write(html); preview.document.close(); preview.focus(); preview.print();
+    return;
+  }
+  await Print.printAsync({ html });
+}
+export async function printInvoices(invoices: Invoice[], currency: Currency) {
+  const prepared = Platform.OS === 'web' ? invoices : await inlineLogos(invoices);
+  await printBillingHtml(invoiceHtml(prepared, currency));
 }

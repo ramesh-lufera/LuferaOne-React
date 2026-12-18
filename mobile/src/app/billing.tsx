@@ -7,8 +7,10 @@ import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, Style
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BillingPage, Currency, Invoice, Payment, billingMoney, billingRequest, invoicePage } from '../../services/billing';
-import { exportInvoices } from '../../services/invoiceExport';
-import { exportPaymentReceipt, loadPaymentReceipt } from '../../services/paymentReceipt';
+import { useCurrentUser } from '@/hooks/use-current-user';
+import { listBillingDownloads, openBillingDownload, printBillingDownload, shareBillingDownload, type BillingDownload } from '../../services/billingDownloads';
+import { exportInvoices, printInvoices } from '../../services/invoiceExport';
+import { exportPaymentReceipt, loadPaymentReceipt, printPaymentReceipt } from '../../services/paymentReceipt';
 import { subscriptionDate } from '../../services/subscriptions';
 
 type Tab = 'Invoices' | 'Payments';
@@ -18,7 +20,7 @@ export default function BillingScreen() {
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<Tab>('Invoices');
+  const [tab, setTab] = useState<Tab | 'Downloads'>('Invoices');
   return <View style={styles.screen}>
     <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 14, paddingLeft: insets.left + 10, paddingRight: insets.right + 18 }]}>
@@ -27,9 +29,9 @@ export default function BillingScreen() {
     </View>
     <View style={[styles.body, { paddingLeft: insets.left + 20, paddingRight: insets.right + 20, paddingBottom: insets.bottom + 18 }]}>
       <View accessibilityRole="tablist" style={styles.tabs}>
-        {(['Invoices', 'Payments'] as const).map((item) => <Pressable accessibilityRole="tab" accessibilityState={{ selected: item === tab }} key={item} onPress={() => setTab(item)} style={[styles.tab, item === tab && styles.selectedTab]}><Text style={[styles.tabText, item === tab && styles.selectedText]}>{item}</Text></Pressable>)}
+        {(['Invoices', 'Payments', 'Downloads'] as const).map((item) => <Pressable accessibilityRole="tab" accessibilityState={{ selected: item === tab }} key={item} onPress={() => setTab(item)} style={[styles.tab, item === tab && styles.selectedTab]}><Text style={[styles.tabText, item === tab && styles.selectedText]}>{item}</Text></Pressable>)}
       </View>
-      <BillingContent key={tab} tab={tab} />
+      {tab === 'Downloads' ? <BillingDownloads /> : <BillingContent key={tab} tab={tab} />}
     </View>
   </View>;
 }
@@ -37,6 +39,7 @@ export default function BillingScreen() {
 function BillingContent({ tab }: { tab: Tab }) {
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
+  const { user } = useCurrentUser();
   const [rows, setRows] = useState<Row[]>([]);
   const [currency, setCurrency] = useState<Currency | null>(null);
   const [page, setPage] = useState(1);
@@ -69,7 +72,7 @@ function BillingContent({ tab }: { tab: Tab }) {
     return () => controller.abort();
   }, [tab, page, retry]);
 
-  async function download(invoice?: Invoice) {
+  async function download(invoice?: Invoice, printing = false) {
     if (!currency || downloadRequest.current) return;
     const controller = new AbortController(); downloadRequest.current = controller;
     setDownloading(true); setExportError('');
@@ -88,8 +91,10 @@ function BillingContent({ tab }: { tab: Tab }) {
       if (!controller.signal.aborted) {
         if (!invoices.length) throw new Error('No invoices to download.');
         setProgress('Preparing PDF…');
-        const result = await exportInvoices(invoices, currency);
-        if (result.saved && !controller.signal.aborted) Alert.alert('PDF saved', `${result.filename} was saved to your selected folder.`);
+        if (printing) { await printInvoices(invoices, currency); return; }
+        if (!user?.email) throw new Error('Your account is still loading. Please try again.');
+        const result = await exportInvoices(invoices, currency, user.email);
+        if (result.saved && !controller.signal.aborted) Alert.alert('PDF saved', `${result.filename} is available in Billing & Invoices → Downloads.`);
       }
     } catch (failure) {
       if (!controller.signal.aborted) setExportError(failure instanceof Error ? failure.message : 'Unable to export invoices. Please try again.');
@@ -98,15 +103,17 @@ function BillingContent({ tab }: { tab: Tab }) {
     }
   }
 
-  async function downloadReceipt(payment: Payment) {
+  async function downloadReceipt(payment: Payment, printing = false) {
     if (!currency || downloadRequest.current) return;
     const controller = new AbortController(); downloadRequest.current = controller;
     setDownloading(true); setExportError('');
     try {
       const receipt = await loadPaymentReceipt(payment.id, controller.signal);
       if (controller.signal.aborted) return;
-      const result = await exportPaymentReceipt(receipt, currency);
-      if (result.saved && !controller.signal.aborted) Alert.alert('Receipt saved', `${result.filename} was saved to your selected folder.`);
+      if (printing) { await printPaymentReceipt(receipt, currency); return; }
+      if (!user?.email) throw new Error('Your account is still loading. Please try again.');
+      const result = await exportPaymentReceipt(receipt, currency, user.email);
+      if (result.saved && !controller.signal.aborted) Alert.alert('Receipt saved', `${result.filename} is available in Billing & Invoices → Downloads.`);
     } catch (failure) {
       if (!controller.signal.aborted) setExportError(failure instanceof Error ? failure.message : 'Unable to download the payment receipt. Please try again.');
     } finally {
@@ -140,13 +147,53 @@ function BillingContent({ tab }: { tab: Tab }) {
           {selected.invoice.items.map((item, index) => <View key={index} style={styles.fact}><Text style={[styles.muted, styles.rowCopy]}>{item.description}</Text><Text style={styles.factValue}>{money(item.line_total_cents)}</Text></View>)}
           {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
           <Pressable accessibilityRole="button" disabled={downloading} onPress={() => download(selected.invoice)} style={styles.downloadButton}><Text style={styles.downloadText}>{downloading ? 'Preparing PDF…' : 'Download PDF'}</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => download(selected.invoice, true)} style={styles.downloadButton}><Text style={styles.downloadText}>Print invoice</Text></Pressable>
         </> : selected?.payment ? <>
           {[['Service', selected.payment.service || '—'], ['Invoice ID', selected.payment.invoice_number || String(selected.payment.invoice_id)], ['Customer', selected.payment.title], ['Amount', money(selected.payment.amount_cents)], ['Date', subscriptionDate(selected.payment.paid_at)], ['Method', selected.payment.payment_method], ['Remarks', selected.payment.remarks]].map(([label, value]) => <View key={label} style={styles.paymentFact}><Text style={styles.muted}>{label}</Text><Text style={styles.factValue}>{value}</Text></View>)}
           {exportError ? <Text accessibilityRole="alert" style={styles.error}>{exportError}</Text> : null}
           <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => downloadReceipt(selected.payment!)} style={({ pressed }) => [styles.downloadButton, (pressed || downloading || !currency) && styles.pressed]}><Text style={styles.downloadText}>{downloading ? 'Preparing receipt…' : 'Payment Receipt'}</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={downloading || !currency} onPress={() => downloadReceipt(selected.payment!, true)} style={styles.downloadButton}><Text style={styles.downloadText}>Print receipt</Text></Pressable>
         </> : null}
       </ScrollView><Pressable accessibilityRole="button" disabled={downloading} onPress={() => setSelected(null)} style={styles.close}><Text style={styles.link}>Close</Text></Pressable></View></View>
     </Modal>
+  </View>;
+}
+
+function BillingDownloads() {
+  const styles = useAppStyles(createStyles);
+  const theme = useAppColors();
+  const { user, error: accountError } = useCurrentUser();
+  const [files, setFiles] = useState<BillingDownload[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const operation = useRef(false);
+  useEffect(() => {
+    if (!user?.email) return;
+    let active = true;
+    listBillingDownloads(user.email).then(result => { if (active) { setFiles(result); setError(''); } })
+      .catch(failure => { if (active) setError(failure.message || 'Unable to load downloads.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user?.email, revision]);
+  async function act(file: BillingDownload, action: 'Open' | 'Share' | 'Print') {
+    if (operation.current) return;
+    operation.current = true; setBusy(true);
+    try { await (action === 'Open' ? openBillingDownload(file) : action === 'Print' ? printBillingDownload(file) : shareBillingDownload(file)); }
+    catch (failure) { Alert.alert('PDF', failure instanceof Error ? failure.message : 'Unable to open PDF.'); }
+    finally { operation.current = false; setBusy(false); }
+  }
+  return <View style={styles.content}>
+    <Text style={styles.muted}>PDFs saved on this device. Open, share or print them anytime.</Text>
+    {(error || accountError) && <Text accessibilityRole="alert" style={styles.error}>{error || 'Unable to load your account. Reopen this screen to try again.'}</Text>}
+    <FlatList data={files} keyExtractor={file => file.uri} refreshing={loading && !accountError} onRefresh={() => { setLoading(true); setRevision(value => value + 1); }}
+      ListEmptyComponent={<View style={styles.empty}>{loading && !accountError ? <ActivityIndicator color={theme.main} /> : <Text style={styles.muted}>No downloaded PDFs yet. Download an invoice or payment receipt to see it here.</Text>}</View>}
+      renderItem={({ item }) => <View style={styles.downloadSection}>
+        <Text style={styles.invoiceNumber}>{item.filename}</Text>
+        <Text style={styles.summary}>{new Date(item.savedAt).toLocaleString()}</Text>
+        <View style={styles.fact}>{(['Open', 'Share', 'Print'] as const).map(action => <Pressable key={action} accessibilityRole="button" accessibilityLabel={`${action} ${item.filename}`} disabled={busy} onPress={() => void act(item, action)} style={[styles.retry, busy && styles.pressed]}><Text style={styles.link}>{action}</Text></Pressable>)}</View>
+      </View>} />
   </View>;
 }
 

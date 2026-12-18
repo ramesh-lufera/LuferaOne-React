@@ -12,7 +12,23 @@ class SheetCommentController extends Controller
 {
     private function ensureRowExists(Sheet $sheet, string $row): void
     {
-        abort_if($sheet->taskRowIndex($row) === null, 404, 'This task row no longer exists.');
+        abort_if($row !== ':sheet' && $sheet->taskRowIndex($row) === null, 404, 'This task row no longer exists.');
+    }
+
+    public function conversations(Request $request, Sheet $sheet): JsonResponse
+    {
+        $data = $request->validate(['scope' => ['sometimes', 'in:sheet,all']]);
+        $query = SheetComment::query()->where('sheet_id', $sheet->id);
+        if (($data['scope'] ?? 'sheet') === 'sheet') {
+            $query->where('row_id', ':sheet');
+        }
+
+        return response()->json(['comments' => $query->with('user:id,name')->orderBy('id')->get()]);
+    }
+
+    public function storeSheet(Request $request, Sheet $sheet): JsonResponse
+    {
+        return $this->store($request, $sheet, ':sheet');
     }
 
     public function index(Sheet $sheet, string $row): JsonResponse

@@ -82,4 +82,37 @@ class SheetCommentTest extends TestCase
         $this->putJson('/api/sheets/'.$sheet->id, ['version' => 0, 'content' => ['rows' => $rows]])->assertOk();
         $this->getJson($endpoint)->assertOk()->assertJsonPath('comments.0.body', 'Legacy comment');
     }
+
+    public function test_sheet_conversations_and_all_view_keep_reply_scopes_isolated(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $sheet = $this->sheetWithRows();
+        $endpoint = '/api/sheets/'.$sheet->id.'/conversations';
+        $rowEndpoint = '/api/sheets/'.$sheet->id.'/rows/task-a/comments';
+        $sheetComment = $this->postJson($endpoint, ['body' => '  Sheet discussion  '])->assertCreated()->assertJsonPath('comment.body', 'Sheet discussion')->assertJsonPath('comment.row_id', ':sheet')->json('comment.id');
+        $rowComment = $this->postJson($rowEndpoint, ['body' => 'Task discussion'])->assertCreated()->json('comment.id');
+        $this->postJson($endpoint, ['body' => 'Sheet reply', 'parent_id' => $sheetComment])->assertCreated();
+        $this->getJson($endpoint)->assertOk()->assertJsonCount(2, 'comments');
+        $this->getJson($endpoint.'?scope=all')->assertOk()->assertJsonCount(3, 'comments');
+        $this->getJson($rowEndpoint)->assertOk()->assertJsonCount(1, 'comments');
+        $this->postJson($endpoint, ['body' => 'Invalid reply', 'parent_id' => $rowComment])->assertUnprocessable();
+        $this->postJson($rowEndpoint, ['body' => 'Invalid reply', 'parent_id' => $sheetComment])->assertUnprocessable();
+        $this->postJson($endpoint, ['body' => '   '])->assertUnprocessable();
+        $this->getJson($endpoint.'?scope=invalid')->assertUnprocessable();
+        $other = $this->sheetWithRows();
+        $this->getJson('/api/sheets/'.$other->id.'/conversations?scope=all')->assertOk()->assertJsonCount(0, 'comments');
+        $this->putJson('/api/sheets/'.$sheet->id, ['version' => 0, 'content' => ['rows' => [$sheet->content['rows'][1]]]])->assertOk();
+        $this->getJson($endpoint)->assertOk()->assertJsonCount(2, 'comments');
+    }
+
+    public function test_sheet_conversations_require_authentication_and_module_permission(): void
+    {
+        $sheet = $this->sheetWithRows();
+        $endpoint = '/api/sheets/'.$sheet->id.'/conversations';
+        $this->getJson($endpoint)->assertUnauthorized();
+        $this->postJson($endpoint, ['body' => 'Message'])->assertUnauthorized();
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        $this->getJson($endpoint.'?scope=all')->assertForbidden();
+        $this->postJson($endpoint, ['body' => 'Message'])->assertForbidden();
+    }
 }

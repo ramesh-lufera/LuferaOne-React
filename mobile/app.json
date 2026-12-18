@@ -25,6 +25,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withGoogleAuthTab",
       [
         "expo-splash-screen",
         {
@@ -36,7 +37,15 @@
       "expo-secure-store",
       "expo-sharing",
       "expo-image",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow LuferaOne to take photos for sheet attachments.",
+          "photosPermission": "Allow LuferaOne to select photos for sheet attachments.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -165,4 +165,48 @@ class SheetTest extends TestCase
         $this->patchJson('/api/sheets/'.$sheet->id, ['name' => 'Budget'])->assertForbidden();
         $this->deleteJson('/api/sheets/'.$sheet->id)->assertForbidden();
     }
+
+    public function test_column_settings_persist_and_locks_reject_cell_changes_until_unlocked(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $content = ['headers' => ['Task', 'Age'], 'rows' => [[['value' => 'A', 'rowId' => 'a'], ['value' => '10']], [['value' => 'B', 'rowId' => 'b'], ['value' => '2']]], 'columnSettings' => [[], ['locked' => true, 'hidden' => true]]];
+        $sheet = Sheet::factory()->create(['content' => $content]);
+        $endpoint = '/api/sheets/'.$sheet->id;
+        $changed = $content;
+        $changed['rows'][0][1]['value'] = '99';
+        $this->putJson($endpoint, ['version' => 0, 'content' => $changed])->assertUnprocessable();
+        $changed['columnSettings'][1]['locked'] = false;
+        $this->putJson($endpoint, ['version' => 0, 'content' => $changed])->assertUnprocessable();
+        $sorted = $content;
+        $sorted['rows'] = array_reverse($sorted['rows']);
+        unset($sorted['columnSettings']);
+        $this->putJson($endpoint, ['version' => 0, 'content' => $sorted])->assertOk()->assertJsonPath('sheet.content.rows.0.0.rowId', 'b')->assertJsonPath('sheet.content.columnSettings.1.locked', true);
+        $sorted['columnSettings'] = [[], ['locked' => false, 'hidden' => true]];
+        $this->putJson($endpoint, ['version' => 1, 'content' => $sorted])->assertOk();
+        $sorted['rows'][0][1]['value'] = '3';
+        $this->putJson($endpoint, ['version' => 2, 'content' => $sorted])->assertOk();
+        $this->putJson($endpoint, ['version' => 2, 'content' => $sorted])->assertConflict();
+        $sorted['columnSettings'] = [['hidden' => true], ['hidden' => true]];
+        $this->putJson($endpoint, ['version' => 3, 'content' => $sorted])->assertUnprocessable();
+    }
+
+    public function test_locked_columns_prevent_column_removal_and_row_deletion(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $content = ['headers' => ['Task', 'Owner'], 'rows' => [[['value' => 'A', 'rowId' => 'a'], ['value' => 'Alice']], [['value' => 'B', 'rowId' => 'b'], ['value' => 'Bob']]], 'columnSettings' => [[], ['locked' => true]]];
+        $sheet = Sheet::factory()->create(['content' => $content]);
+        $endpoint = '/api/sheets/'.$sheet->id;
+        $changed = $content;
+        $changed['rows'] = [$changed['rows'][0]];
+        $this->putJson($endpoint, ['version' => 0, 'content' => $changed])->assertUnprocessable();
+        $changed = $content;
+        $changed['rows'] = array_map(fn (array $row): array => [$row[0]], $changed['rows']);
+        $changed['headers'] = ['Task'];
+        $changed['columnSettings'] = [[]];
+        $this->putJson($endpoint, ['version' => 0, 'content' => $changed])->assertUnprocessable();
+        $changed = $content;
+        $changed['rows'][] = [['value' => 'New', 'rowId' => 'new'], ['value' => 'Not allowed']];
+        $this->putJson($endpoint, ['version' => 0, 'content' => $changed])->assertUnprocessable();
+        $this->assertSame(0, $sheet->fresh()->version);
+    }
 }

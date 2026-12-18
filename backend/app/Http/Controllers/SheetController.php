@@ -74,7 +74,7 @@ class SheetController extends Controller
     private function contentRules(int $maxColumns = 51): array
     {
         return [
-            'content' => ['required', 'array:rows,headers,columnWidths'],
+            'content' => ['required', 'array:rows,headers,columnWidths,columnSettings'],
             'content.rows' => ['required', 'array', 'list', 'min:1', 'max:200'],
             'content.rows.*' => ['required', 'array', 'list', 'min:1', 'max:'.$maxColumns],
             'content.rows.*.*' => ['required', 'array:value,bold,italic,underline,strikethrough,fontFamily,fontSize,color,backgroundColor,textAlign,rowId,locked,reminderAt,reminderNote'],
@@ -92,6 +92,10 @@ class SheetController extends Controller
             'content.rows.*.*.color' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'content.rows.*.*.backgroundColor' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'content.rows.*.*.textAlign' => ['sometimes', Rule::in(['left', 'center', 'right'])],
+            'content.columnSettings' => ['sometimes', 'array', 'list', 'max:'.$maxColumns],
+            'content.columnSettings.*' => ['array:locked,hidden'],
+            'content.columnSettings.*.locked' => ['sometimes', 'boolean'],
+            'content.columnSettings.*.hidden' => ['sometimes', 'boolean'],
             'content.headers' => ['sometimes', 'array', 'list', 'min:1', 'max:'.$maxColumns],
             'content.columnWidths' => ['sometimes', 'array', 'list', 'min:1', 'max:'.$maxColumns],
             'content.columnWidths.*' => ['required', 'integer', 'min:120', 'max:1200'],
@@ -125,6 +129,42 @@ class SheetController extends Controller
         ]);
         abort_unless($sheet->version === $data['version'], 409, 'This sheet changed in another session. Reload before saving again.');
         $incomingRows = collect($data['content']['rows'])->keyBy(fn (array $cells, int $index): string => $cells[0]['rowId'] ?? 'legacy-'.$sheet->id.'-'.$index);
+        $oldSettings = $sheet->content['columnSettings'] ?? [];
+        if (! array_key_exists('columnSettings', $data['content']) && $oldSettings) {
+            $data['content']['columnSettings'] = $oldSettings;
+        }
+        foreach ($oldSettings as $column => $settings) {
+            if (! ($settings['locked'] ?? false)) {
+                continue;
+            }
+            $originalCount = count($sheet->content['rows'][0] ?? []);
+            foreach ($data['content']['rows'] as $incomingRow) {
+                abort_unless(count($incomingRow) === $originalCount, 422, 'Unlock columns before changing the column structure.');
+            }
+            foreach ($incomingRows as $rowId => $incomingRow) {
+                if ($sheet->taskRowIndex((string) $rowId) === null) {
+                    abort_unless(in_array($incomingRow[$column]['value'] ?? '', ['', null], true), 422, 'Unlock the column before editing its cells.');
+                }
+            }
+            foreach ($sheet->content['rows'] ?? [] as $index => $existingRow) {
+                $rowId = $existingRow[0]['rowId'] ?? 'legacy-'.$sheet->id.'-'.$index;
+                $incomingRow = $incomingRows->get($rowId);
+                abort_unless($incomingRow, 422, 'Unlock columns before deleting rows.');
+                $existingCell = $existingRow[$column] ?? ['value' => ''];
+                $incomingCell = $incomingRow[$column] ?? ['value' => ''];
+                if ($column === 0) {
+                    $existingCell['rowId'] = $rowId;
+                    $incomingCell['rowId'] = $rowId;
+                }
+                abort_unless($existingCell == $incomingCell, 422, 'Unlock the column before editing its cells.');
+            }
+        }
+        if (isset($data['content']['columnSettings'])) {
+            $settings = $data['content']['columnSettings'];
+            $columnCount = count($data['content']['rows'][0]);
+            abort_if(count($settings) > $columnCount, 422, 'Column settings do not match the sheet.');
+            abort_if(count($settings) === $columnCount && collect($settings)->every(fn (array $column): bool => (bool) ($column['hidden'] ?? false)), 422, 'Keep at least one column visible.');
+        }
         foreach ($sheet->content['rows'] ?? [] as $index => $existingRow) {
             if (! ($existingRow[0]['locked'] ?? false)) {
                 continue;
