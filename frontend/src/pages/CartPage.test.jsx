@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import CartPage from './CartPage';
 import { api, mockRequests } from '../services/api';
-import { readCart, saveCart } from '../helper/shoppingCart';
+import { CART_CHECKOUT_SAVED_EVENT, readCart, saveCart } from '../helper/shoppingCart';
 jest.mock('../masterLayout/MasterLayout', () => function LayoutStub({ children }) { return <div data-testid="shared-layout">{children}</div>; });
 jest.mock('@iconify/react', () => ({ Icon: () => null }));
 jest.mock('../services/api', () => {
@@ -234,7 +234,9 @@ test('shows invalid promo errors and saves billing and method without payment pr
   fireEvent.click(screen.getByRole('radio', { name: 'PayPal' }));
   fireEvent.click(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' }));
   await screen.findByText(/Reference: CHECKOUT-1/);
-  const payload = JSON.parse(api.mock.calls.find(([path]) => path === '/checkout')[1].body);
+  const [, request] = api.mock.calls.find(([path]) => path === '/checkout');
+  expect(request.headers['X-Checkout-Source']).toBe('web-cart');
+  const payload = JSON.parse(request.body);
   expect(payload.payment_method).toBe('PayPal');
   expect(payload.billing.email).toBe('customer@example.com');
   expect(payload.items[0].filename).toBe('hosting');
@@ -243,6 +245,8 @@ test('shows invalid promo errors and saves billing and method without payment pr
 });
 
 test('retains billing details and uses the same request key when retrying a failed save', async () => {
+  const onSaved = jest.fn();
+  window.addEventListener(CART_CHECKOUT_SAVED_EVENT, onSaved);
   let saves = 0;
   mockRequests.mockImplementation((path) => {
     if (path === '/checkout') {
@@ -256,9 +260,12 @@ test('retains billing details and uses the same request key when retrying a fail
   fillBilling();
   fireEvent.click(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Please retry.');
+  expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Email')).toHaveValue('customer@example.com');
   fireEvent.click(screen.getByRole('button', { name: 'SAVE BILLING DETAILS' }));
   await screen.findByText(/Reference: RETRY-1/);
+  window.removeEventListener(CART_CHECKOUT_SAVED_EVENT, onSaved);
+  expect(onSaved).toHaveBeenCalledTimes(1);
   const bodies = api.mock.calls.filter(([path]) => path === '/checkout').map(([, options]) => JSON.parse(options.body));
   expect(bodies[0].request_key).toBe(bodies[1].request_key);
 });

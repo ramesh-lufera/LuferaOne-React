@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 /* global jest, test, expect, beforeEach, afterEach, __dirname */
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import useCompanyBranding from '../helper/useCompanyBranding';
@@ -11,13 +11,19 @@ import { completedPaths, navigationTarget } from '../helper/navigation';
 import routes from '../data/routes.json';
 import { moduleForPath } from '../helper/moduleAccess';
 import { listSidebarCategories } from '../pages/categories/categories';
+import { api } from '../services/api';
 
 jest.mock('@iconify/react/dist/iconify.js', () => ({ Icon: function MockIcon() { return null; } }));
 jest.mock('../helper/auth', () => ({ signOut: jest.fn().mockResolvedValue() }));
+jest.mock('../services/api', () => ({ api: jest.fn() }));
 jest.mock('../helper/ThemeToggleButton', () => function MockTheme() { return null; });
 jest.mock('../helper/useCompanyBranding', () => jest.fn(() => ({})));
 jest.mock('../pages/categories/categories', () => ({ categoriesChangedEvent: 'categories-changed', listSidebarCategories: jest.fn() }));
-beforeEach(() => { useCompanyBranding.mockReturnValue({}); listSidebarCategories.mockReset().mockResolvedValue([]); });
+beforeEach(() => {
+  useCompanyBranding.mockReturnValue({});
+  listSidebarCategories.mockReset().mockResolvedValue([]);
+  api.mockReset().mockResolvedValue({ total: 0, notifications: [] });
+});
 afterEach(() => { cleanup(); useCompanyBranding.mockReturnValue({}); });
 function show(modules, path = '/', role = 'admin') {
   return render(<MemoryRouter initialEntries={[path]}><AccessContext.Provider value={{ name: 'Admin', role, modules }}><MasterLayout><p>Module content</p></MasterLayout></AccessContext.Provider></MemoryRouter>);
@@ -124,11 +130,75 @@ test('expanded sidebar uses Company Logo and minimized sidebar uses Site Logo wi
   expect(view.container.querySelector('.sidebar-logo .light-logo')).toHaveAttribute('src', '/assets/images/logo.png');
 });
 
-test('restoring the sidebar preserves the topbar notifications and profile menu', () => {
+test.each(['user', 'auditor', 'manager'])('hides the bell and skips notification requests for %s', (role) => {
+  show(['*'], '/', role);
+  expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
+  expect(api).not.toHaveBeenCalled();
+});
+
+test.each(['admin', 'super_admin'])('shows payment requests and older entries in the %s topbar', async (role) => {
+  const entry = { buyer_name: 'Test Buyer', created_at: new Date(Date.now() - 23 * 60000).toISOString() };
+  api.mockResolvedValueOnce({ total: 6, notifications: [6, 5, 4, 3, 2].map((id) => ({ ...entry, id })) })
+    .mockResolvedValueOnce({ total: 6, notifications: [{ ...entry, id: 1, buyer_name: 'First Buyer' }] });
+  const view = show(['*'], '/', role);
+  const topbar = within(view.container.querySelector('.navbar-header'));
+  expect(topbar.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+  expect(await topbar.findByText('06')).toBeInTheDocument();
+  expect(topbar.getAllByText('23 Mins ago')).toHaveLength(5);
+  expect(topbar.getAllByText('TB')).toHaveLength(5);
+  expect(topbar.getAllByText('Test Buyer')[0].parentElement).toHaveTextContent('Test Buyer has send a payment request');
+  fireEvent.click(topbar.getByRole('button', { name: 'See All Notification' }));
+  expect(await topbar.findByText('First Buyer')).toBeInTheDocument();
+  expect(api).toHaveBeenLastCalledWith('/checkout/notifications?before=2', expect.anything());
+});
+
+test('only visible rows are marked viewed and disappear after closing the bell', async () => {
+  const originalObserver = window.IntersectionObserver;
+  let onVisibility;
+  const observe = jest.fn();
+  window.IntersectionObserver = jest.fn((callback) => {
+    onVisibility = callback;
+    return { observe, disconnect: jest.fn() };
+  });
+  try {
+    const created_at = new Date().toISOString();
+    const visible = { id: 2, buyer_name: 'Visible Buyer', created_at };
+    const older = { id: 1, buyer_name: 'Older Buyer', created_at };
+    api.mockResolvedValue({ total: 2, notifications: [visible, older] });
+    show(['*']);
+    const bell = screen.getByRole('button', { name: 'Notifications' });
+    await screen.findByText('Visible Buyer');
+    expect(window.IntersectionObserver).not.toHaveBeenCalled();
+    expect(api).toHaveBeenCalledTimes(1);
+    fireEvent(bell, new Event('shown.bs.dropdown'));
+    await waitFor(() => expect(observe).toHaveBeenCalledTimes(2));
+    const rows = observe.mock.calls.map(([target]) => target);
+    await act(async () => {
+      onVisibility([{ target: rows[0], intersectionRatio: 1 }, { target: rows[1], intersectionRatio: 0 }]);
+    });
+    expect(api).toHaveBeenLastCalledWith('/checkout/notifications/viewed', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ ids: [2] }),
+    }));
+    expect(bell).toHaveTextContent('1');
+    expect(screen.getByText('Visible Buyer')).toBeInTheDocument();
+    api.mockResolvedValue({ total: 1, notifications: [older] });
+    fireEvent(bell, new Event('hidden.bs.dropdown'));
+    await screen.findByText('01');
+    fireEvent(bell, new Event('shown.bs.dropdown'));
+    await waitFor(() => expect(observe).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText('Visible Buyer')).not.toBeInTheDocument();
+    expect(screen.getByText('Older Buyer')).toBeInTheDocument();
+  } finally {
+    window.IntersectionObserver = originalObserver;
+  }
+});
+
+test('restoring the sidebar preserves the topbar notifications and profile menu', async () => {
   const view = show(['*']);
   const topbar = within(view.container.querySelector('.navbar-header'));
   expect(topbar.getByText('Notifications')).toBeInTheDocument();
-  expect(topbar.getByRole('link', { name: 'See All Notification' })).toBeInTheDocument();
+  expect(await topbar.findByText('No notifications yet.')).toBeInTheDocument();
+  expect(topbar.getByRole('button', { name: 'See All Notification' })).toBeDisabled();
   expect(topbar.getByAltText('Profile')).toBeInTheDocument();
   const settings = within(view.container.querySelector('.sidebar-submenu#sidebar-settings'));
   const labels = settings.getAllByRole('link').map((link) => link.textContent.trim());

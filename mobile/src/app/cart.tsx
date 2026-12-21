@@ -1,4 +1,6 @@
+import { BottomTabs, isAdminRole } from '@/components/bottom-tabs';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -22,9 +24,12 @@ const emptyBilling: Billing = { name: '', email: '', phone: '', address: '', cit
 const messageFor = (failure: unknown) => failure instanceof ApiError ? Object.values(failure.errors || {}).flat()[0] || failure.message : failure instanceof Error ? failure.message : 'Unable to load cart.';
 
 export default function CartScreen() {
+  const { user } = useCurrentUser();
+  const isAdmin = isAdminRole(user?.role);
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
-  const { subscription, purchase } = useLocalSearchParams<{ subscription?: string; purchase?: string }>();
+  const { subscription, purchase, source } = useLocalSearchParams<{ subscription?: string; purchase?: string; source?: string }>();
+  const activeTab = subscription && !purchase ? 'Subscriptions' : !isAdmin && !purchase && source === 'products' ? 'Products' : 'More';
   const [draft] = useState(() => purchase ? customerDrafts.get(purchase) : undefined);
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<CartItem[] | null>(null);
@@ -147,7 +152,7 @@ export default function CartScreen() {
       <Pressable accessibilityRole="button" accessibilityLabel="Go back" disabled={saving} onPress={() => router.canGoBack() ? router.back() : router.replace('/subscriptions')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={26} tintColor={theme.onMain} /></Pressable>
       <Text accessibilityRole="header" style={styles.title}>Cart</Text>
     </View>
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: insets.bottom + 24 }]}>
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: (user ? 0 : insets.bottom) + 24 }]}>
       {success ? <View style={styles.section}>
         <Text accessibilityRole="header" style={styles.heading}>Order submitted</Text>
         <Text accessibilityRole="alert" style={styles.success}>{success.message}</Text>
@@ -236,6 +241,7 @@ export default function CartScreen() {
         <Pressable accessibilityRole="button" disabled={saving || !quote} onPress={submit} style={[styles.primary, (saving || !quote) && styles.disabled]}><Text style={styles.white}>{saving ? 'Submitting…' : quote ? 'Submit Order · ' + money(quote.total) : 'Submit Order'}</Text></Pressable>
       </>}
     </ScrollView>
+    {user && <BottomTabs role={user.role} active={activeTab} nested disabled={saving} />}
   </KeyboardAvoidingView>;
 }
 const createStyles = (theme: AppColors) => StyleSheet.create({

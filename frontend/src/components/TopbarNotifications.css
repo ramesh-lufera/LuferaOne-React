@@ -1,0 +1,64 @@
+.topbar-notifications > button.show > svg {
+  stroke: var(--module-theme-main, currentColor);
+}
+.topbar-notifications .dropdown-menu {
+  width: min(425px, calc(100vw - 16px));
+}
+.topbar-notifications .notification-heading {
+  background: var(--module-theme-focus, var(--primary-50));
+}
+.topbar-notifications .notification-heading span {
+  min-width: 40px;
+  padding: 0 5px;
+  color: var(--module-theme-main, var(--primary-600));
+}
+.topbar-notifications .notification-list {
+  max-height: clamp(72px, 100dvh - 260px, 400px);
+  margin-bottom: 8px;
+}
+.topbar-notifications .notification-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  min-height: 71px;
+}
+.topbar-notifications .notification-row:nth-child(even) {
+  background: var(--neutral-50);
+}
+.topbar-notifications .notification-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--module-theme-focus, #cef5ff);
+  color: var(--module-theme-main, #2357ed);
+}
+.topbar-notifications .notification-message,
+.topbar-notifications time {
+  line-height: 20px;
+}
+.topbar-notifications .notification-message strong {
+  display: block;
+  line-height: 23px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+.topbar-notifications time {
+  align-self: start;
+  padding-top: 2px;
+}
+.topbar-notifications .notification-more {
+  color: var(--module-theme-main, var(--primary-600));
+}
+@media (max-width: 430px) {
+  .topbar-notifications .notification-row {
+    gap: 8px;
+    padding: 12px;
+  }
+}

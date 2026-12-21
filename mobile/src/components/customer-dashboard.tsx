@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BottomTabs } from '@/components/bottom-tabs';
 import { useAppColors } from '@/hooks/use-app-colors';
 import { apiRequest } from '../../services/api';
 import { getInvoice, type Invoice } from '../../services/billing';
@@ -16,7 +17,7 @@ import { subscriptionDate, subscriptionPrice, subscriptionRequest, type Subscrip
 type Plan = Subscription & { item_key: string; invoice_id: number | null; can_manage: boolean };
 type Branding = { images?: { logo_url?: string }; contact?: { email?: string; phone_number?: string; phone_country_code?: string } };
 type Bill = { invoice: Invoice; code: string };
-type Account = { name: string; modules: string[] };
+type Account = { name: string; role: string; modules: string[] };
 
 async function personalPlans(signal: AbortSignal) {
   const groups = await Promise.all(['active', 'pending', 'inactive'].map(async status => {
@@ -41,12 +42,6 @@ const icon = (ios: string, android: string) => ({ ios, android, web: android } a
 const crown = icon('crown.fill', 'workspace_premium');
 const documentIcon = icon('doc.text.fill', 'description');
 const downloadIcon = icon('arrow.down.to.line', 'download');
-const tabs = [
-  ['Home', icon('house.fill', 'home'), null],
-  ['Subscriptions', icon('calendar', 'event'), '/subscriptions'],
-  ['Invoices', documentIcon, '/billing'],
-  ['Profile', icon('person', 'person'), '/profile'],
-] as const;
 
 export function CustomerDashboard({ user }: { user: Account }) {
   const theme = useAppColors();
@@ -221,14 +216,7 @@ export function CustomerDashboard({ user }: { user: Account }) {
           <SymbolView name={downloadIcon} size={24} tintColor={theme.main} />
         </Pressable> : <Text style={s.caption}>{bills ? 'No invoices yet.' : placeholder}</Text>}
       </ScrollView>
-      <View style={[s.row, s.nav, { paddingBottom: insets.bottom + 6 }]}>
-        {tabs.map(([label, name, path]) => (
-          <Pressable accessibilityRole="tab" accessibilityState={{ selected: !path }} key={label} style={s.tab} onPress={() => path && router.push(path)}>
-            <SymbolView name={name} size={22} tintColor={path ? '#647284' : theme.main} />
-            <Text style={[s.small, { color: path ? '#52616c' : link }]} adjustsFontSizeToFit numberOfLines={1}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <BottomTabs role={user.role} active="Home" />
     </View>
   );
 }
@@ -257,6 +245,4 @@ const s = StyleSheet.create({
   card: { backgroundColor: '#fff', borderRadius: 14, padding: 13, boxShadow: '0px 2px 8px #15384512' },
   action: { flex: 1, paddingHorizontal: 3, alignItems: 'center', alignSelf: 'stretch', gap: 6 },
   status: { backgroundColor: '#d3f8df', color: '#146331', padding: 6, borderRadius: 16, fontSize: 12 },
-  nav: { paddingTop: 10, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e6eef1' },
-  tab: { flex: 1, alignItems: 'center', gap: 4, minHeight: 44 },
 });

@@ -1,6 +1,7 @@
 import ApplicationSidebar from './ApplicationSidebar';
 import TopbarProfileImage from '../components/TopbarProfileImage';
 import TopbarCartLink from '../components/TopbarCartLink';
+import TopbarNotifications from '../components/TopbarNotifications';
 import { useAccessUser } from '../helper/AccessContext';
 import { signOut } from "../helper/auth";
 /* eslint-disable react/prop-types */
@@ -76,41 +77,7 @@ const MasterLayout = ({ children }) => {
                 <TopbarCartLink />
                 {/* ThemeToggleButton */}
                 <ThemeToggleButton />
-                <div className='dropdown'>
-                  <button
-                    className='has-indicator w-40-px h-40-px bg-neutral-200 rounded-circle d-flex justify-content-center align-items-center'
-                    type='button'
-                    data-bs-toggle='dropdown'
-                  >
-                    <Icon
-                      icon='iconoir:bell'
-                      className='text-primary-light text-xl'
-                    />
-                  </button>
-                  <div className='dropdown-menu to-top dropdown-menu-lg p-0'>
-                    <div className='m-16 py-12 px-16 radius-8 mb-16 d-flex align-items-center justify-content-between gap-2' style={{ backgroundColor: 'var(--module-theme-focus, var(--primary-50))' }}>
-                      <div>
-                        <h6 className='text-lg text-primary-light fw-semibold mb-0'>
-                          Notifications
-                        </h6>
-                      </div>
-                      <span className='fw-semibold text-lg w-40-px h-40-px rounded-circle bg-base d-flex justify-content-center align-items-center' style={{ color: 'var(--module-theme-main, var(--primary-600))' }}>
-                        0
-                      </span>
-                    </div>
-                    <div className='max-h-400-px overflow-y-auto scroll-sm pe-4'>
-                    </div>
-                    <div className='text-center py-12 px-16'>
-                      <Link
-                        to='#'
-                        className='fw-semibold text-md' style={{ color: 'var(--module-theme-main, var(--primary-600))' }}
-                      >
-                        See All Notification
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-                {/* Notification dropdown end */}
+                {['super_admin', 'admin'].includes(accessUser?.role) && <TopbarNotifications key={accessUser.id} />}
                 <div className='dropdown'>
                   <button
                     className='d-flex justify-content-center align-items-center rounded-circle'

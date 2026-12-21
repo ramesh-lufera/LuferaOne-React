@@ -1,3 +1,4 @@
+import { BottomTabs, isAdminRole } from '@/components/bottom-tabs';
 import { CustomerDashboard } from '@/components/customer-dashboard';
 import { fromByteArray } from 'base64-js';
 import { type AppColors, readable, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
@@ -37,14 +38,6 @@ async function allRows<T>(loadPage: (page: number) => Promise<BillingPage<T>>) {
   }
   return rows;
 }
-
-const navigation = [
-  { label: 'Home', href: null, icon: { ios: 'house.fill', android: 'home', web: 'home' } },
-  { label: 'Customers', href: '/customers', icon: { ios: 'person', android: 'person', web: 'person' } },
-  { label: 'Subscriptions', href: '/subscriptions', icon: { ios: 'calendar', android: 'event', web: 'event' } },
-  { label: 'Invoices', href: '/billing', icon: { ios: 'doc.text', android: 'description', web: 'description' } },
-  { label: 'More', href: '/more', icon: { ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' } },
-] as const;
 
 const actions = [
   { label: 'Products', href: '/products', surface: '#edf1fe', hue: '#128de4', icon: { ios: 'shippingbox.fill', android: 'inventory_2', web: 'inventory_2' } },
@@ -104,7 +97,7 @@ function DashboardAccess({ retry }: { retry: () => void }) {
   }, []));
 
   if (user) {
-    if (user.role === 'super_admin' || user.role === 'admin') return <AdminDashboard user={user} />;
+    if (isAdminRole(user.role)) return <AdminDashboard user={user} />;
     return <CustomerDashboard user={user} />;
   }
   return (
@@ -310,25 +303,7 @@ function AdminDashboard({ user }: { user: DashboardUser }) {
         </View>
       </ScrollView>
 
-      <View style={[styles.navigation, { paddingBottom: insets.bottom + 7, paddingLeft: insets.left, paddingRight: insets.right }]}>
-        {navigation.map(({ label, icon, href }) => {
-          const active = label === 'Home';
-          const item = (
-            <>
-              <SymbolView name={icon} size={22} tintColor={active ? theme.main : '#5d6872'} />
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.navLabel, active && styles.activeLabel]}>{label}</Text>
-            </>
-          );
-
-          return href ? (
-            <Link key={label} href={href} asChild>
-              <Pressable style={styles.navItem}>{item}</Pressable>
-            </Link>
-          ) : (
-            <View key={label} style={styles.navItem}>{item}</View>
-          );
-        })}
-      </View>
+      <BottomTabs role={user.role} active="Home" />
     </View>
   );
 }
@@ -385,12 +360,7 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   renewalCopy: { flex: 1, gap: 2 },
   renewalTitle: { color: '#14222c', fontSize: 14, fontWeight: '700' },
   renewalDate: { color: '#50616d', fontSize: 13 },
-  navigation: {
-    flexDirection: 'row', backgroundColor: '#fff', borderTopColor: '#e6eef1', borderTopWidth: 1, paddingTop: 8,
-  },
-  navItem: { flex: 1, minWidth: 0, minHeight: 45, alignItems: 'center', justifyContent: 'center', gap: 4 },
   navLabel: { fontSize: 10, color: '#52616c', textAlign: 'center' },
-  activeLabel: { color: theme.link ?? theme.main, fontWeight: '700' },
 });
 
 const dayMs = 86400000;

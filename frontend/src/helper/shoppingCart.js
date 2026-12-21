@@ -1,4 +1,5 @@
 export const CART_CHANGE_EVENT = 'shopping-cart-changed';
+export const CART_CHECKOUT_SAVED_EVENT = 'web-cart-checkout-saved';
 export const CART_KEY = 'lufera-shopping-cart';
 const keyFor = (entry) => `${entry.kind}:${entry.filename}`;
 export function readCart() {

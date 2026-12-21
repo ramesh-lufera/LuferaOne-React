@@ -268,6 +268,11 @@ Route::get('/products/{product}/images/{image}', [ProductController::class, 'ima
 Route::get('/external/products/{product}', [ProductController::class, 'external'])
     ->where('product', '[a-z0-9-]+')->middleware('throttle:120,1');
 
+Route::get('/checkout/notifications', [CheckoutController::class, 'notifications'])
+    ->middleware(['auth:sanctum', 'throttle:60,1,checkout-notifications']);
+Route::post('/checkout/notifications/viewed', [CheckoutController::class, 'markNotificationsViewed'])
+    ->middleware(['auth:sanctum', 'throttle:60,1,checkout-notifications-viewed']);
+
 Route::middleware(['auth:sanctum', 'throttle:30,1'])->prefix('checkout')->group(function () {
     Route::get('/cart', [CheckoutController::class, 'cart']);
     Route::get('/bank-details', [BankDetailsController::class, 'checkout']);

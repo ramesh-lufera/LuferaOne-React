@@ -68,6 +68,106 @@ class CheckoutTest extends TestCase
             'city' => 'Chennai', 'state' => 'Tamil Nadu', 'postal_code' => '600001', 'country' => 'India'];
     }
 
+    public function test_web_cart_notifies_each_administrator_once_for_a_successful_mixed_purchase(): void
+    {
+        $this->package();
+        $this->product();
+        $buyer = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'Bank Transfer']);
+        $payload['items'][] = ['kind' => 'products', 'filename' => 'backup', 'selected' => 0];
+        $headers = ['X-Checkout-Source' => 'web-cart'];
+
+        $this->actingAs($buyer, 'sanctum')->postJson('/api/checkout', $payload, $headers)->assertCreated();
+        $this->postJson('/api/checkout', $payload, $headers)->assertOk();
+
+        $this->assertDatabaseCount('checkout_notifications', 2);
+        foreach ([$admin, $superAdmin] as $recipient) {
+            $this->actingAs($recipient, 'sanctum')->getJson('/api/checkout/notifications')->assertOk()
+                ->assertJsonPath('total', 1)->assertJsonCount(1, 'notifications')
+                ->assertJsonPath('notifications.0.buyer_name', 'Customer')
+                ->assertJsonMissingPath('notifications.0.billing');
+        }
+        $laterAdmin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($laterAdmin, 'sanctum')->getJson('/api/checkout/notifications')->assertOk()->assertJsonCount(0, 'notifications');
+    }
+
+    public function test_drafts_quotes_failed_saves_and_non_web_checkout_do_not_notify_administrators(): void
+    {
+        $this->package();
+        User::factory()->create(['role' => 'admin']);
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'PayPal']);
+        $headers = ['X-Checkout-Source' => 'web-cart'];
+
+        $this->postJson('/api/checkout/draft', $this->cart(), $headers)->assertOk();
+        $this->postJson('/api/checkout/quote', $this->cart(), $headers)->assertOk();
+        $this->postJson('/api/checkout', array_replace($payload, ['billing' => []]), $headers)->assertUnprocessable();
+        $this->postJson('/api/checkout', $payload)->assertCreated();
+
+        $this->assertDatabaseCount('checkout_notifications', 0);
+    }
+
+    public function test_administrators_can_load_older_notifications_after_the_five_latest_requests(): void
+    {
+        $this->package();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        foreach (range(1, 6) as $index) {
+            $payload = $this->cart([
+                'request_key' => (string) Str::uuid(), 'payment_method' => 'PayPal',
+                'billing' => array_replace($this->billing(), ['name' => 'Buyer '.$index]),
+            ]);
+            $this->postJson('/api/checkout', $payload, ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+        }
+
+        $first = $this->actingAs($admin, 'sanctum')->getJson('/api/checkout/notifications');
+
+        $first->assertOk()->assertJsonPath('total', 6)->assertJsonCount(5, 'notifications')
+            ->assertJsonPath('notifications.0.buyer_name', 'Buyer 6');
+        $this->getJson('/api/checkout/notifications?before='.$first->json('notifications.4.id'))
+            ->assertOk()->assertJsonCount(1, 'notifications')->assertJsonPath('notifications.0.buyer_name', 'Buyer 1');
+        $this->getJson('/api/checkout/notifications?before=invalid')->assertUnprocessable();
+    }
+
+    public function test_viewed_notifications_disappear_only_for_the_recipient_who_viewed_them(): void
+    {
+        $this->package();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        foreach (['First', 'Second'] as $name) {
+            $this->postJson('/api/checkout', $this->cart([
+                'request_key' => (string) Str::uuid(), 'payment_method' => 'PayPal',
+                'billing' => array_replace($this->billing(), ['name' => $name]),
+            ]), ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+        }
+        $path = '/api/checkout/notifications';
+        $otherId = $this->actingAs($superAdmin, 'sanctum')->getJson($path)->assertOk()->json('notifications.0.id');
+        $id = $this->actingAs($admin, 'sanctum')->getJson($path)->assertOk()->json('notifications.0.id');
+
+        $this->postJson($path.'/viewed', ['ids' => []])->assertUnprocessable();
+        $this->postJson($path.'/viewed', ['ids' => [$id, $otherId]])->assertOk();
+        $this->postJson($path.'/viewed', ['ids' => [$id]])->assertOk();
+
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonCount(1, 'notifications')->assertJsonPath('notifications.0.buyer_name', 'First');
+        $this->actingAs($superAdmin, 'sanctum')->getJson($path)->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonCount(2, 'notifications');
+    }
+
+    public function test_checkout_notifications_return_401_for_guests_and_403_for_non_administrators(): void
+    {
+        $this->getJson('/api/checkout/notifications')->assertUnauthorized();
+        $this->postJson('/api/checkout/notifications/viewed', ['ids' => [1]])->assertUnauthorized();
+        foreach (['user', 'auditor'] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]), 'sanctum')
+                ->getJson('/api/checkout/notifications')->assertForbidden();
+            $this->postJson('/api/checkout/notifications/viewed', ['ids' => [1]])->assertForbidden();
+        }
+    }
+
     public function test_checkout_requires_sign_in_but_not_settings_permissions(): void
     {
         $this->postJson('/api/checkout/quote', [])->assertUnauthorized();
@@ -291,7 +391,7 @@ class CheckoutTest extends TestCase
         $this->withToken(User::factory()->create()->createToken('other-account')->plainTextToken)
             ->getJson('/api/checkout/cart')->assertOk()->assertExactJson(['items' => []]);
     }
- 
+
     public function test_removed_and_checked_out_items_do_not_return_to_the_cart(): void
     {
         $this->package();
@@ -303,7 +403,7 @@ class CheckoutTest extends TestCase
         $this->postJson('/api/checkout', $this->cart(['billing' => $this->billing(), 'payment_method' => 'Bank Transfer', 'request_key' => (string) Str::uuid()]))->assertCreated();
         $this->getJson('/api/checkout/cart')->assertOk()->assertExactJson(['items' => []]);
     }
- 
+
     public function test_cart_requires_authentication(): void
     {
         $this->getJson('/api/checkout/cart')->assertUnauthorized();

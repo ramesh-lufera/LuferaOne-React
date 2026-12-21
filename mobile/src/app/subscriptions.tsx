@@ -1,3 +1,4 @@
+import { BottomTabs } from '@/components/bottom-tabs';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -69,14 +70,7 @@ export default function SubscriptionsScreen() {
         }}
         ListFooterComponent={hasMore ? <Pressable accessibilityRole="button" disabled={moreLoading || loading} onPress={() => loadMore(filter)} style={styles.loadMore}>{moreLoading ? <ActivityIndicator color={theme.main} /> : <Text style={[styles.link, theme.buttonLabel]}>Load more subscriptions</Text>}</Pressable> : undefined} />
     </View>
-    <View style={[styles.navigation, { paddingBottom: insets.bottom + 9, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      {[
-        { label: 'Home', symbol: icon('house', 'home'), action: () => router.replace('/dashboard') },
-        { label: 'Subscriptions', symbol: icon('calendar', 'event'), action: () => {} },
-        { label: 'Customers', symbol: icon('person', 'person_outline'), action: () => router.replace('/customers') },
-        { label: 'More', symbol: icon('line.3.horizontal', 'menu'), action: () => router.replace('/more') },
-      ].filter(tab => tab.label !== 'Customers' || (!!user && user.role !== 'user')).map((tab) => <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'Subscriptions' }} onPress={tab.action} style={styles.tab}><SymbolView name={tab.symbol} size={25} tintColor={tab.label === 'Subscriptions' ? theme.main : '#5d6872'} /><Text style={[styles.tabLabel, tab.label === 'Subscriptions' && styles.link]}>{tab.label}</Text></Pressable>)}
-    </View>
+    {user && <BottomTabs role={user.role} active="Subscriptions" />}
     <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}><View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}><Text accessibilityRole="header" style={styles.dialogTitle}>Filter subscriptions</Text>{filters.map((option) => <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: filter === option.value }} onPress={() => { setFilter(option.value); setFilterOpen(false); }} style={styles.filterOption}><Text style={[styles.optionText, filter === option.value && styles.link, theme.buttonLabel]}>{option.label} ({count(option.value)})</Text>{filter === option.value && <Text style={styles.link}>✓</Text>}</Pressable>)}<Pressable accessibilityRole="button" onPress={() => setFilterOpen(false)} style={styles.close}><Text style={styles.selectedText}>Close</Text></Pressable></View></View></Modal>
 
   </View>;
@@ -109,8 +103,6 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   pressed: { opacity: 0.55 }, empty: { paddingVertical: 45, alignItems: 'center' },
   muted: { color: '#72818b', fontSize: 14 }, notice: { padding: 12, gap: 6 }, error: { color: '#b63b35', fontSize: 14 },
   retry: { paddingVertical: 10 }, link: { color: '#008e91', fontWeight: '600' }, loadMore: { padding: 18, alignItems: 'center', minHeight: 54 },
-  navigation: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#e7edef', paddingTop: 12, backgroundColor: '#fff' },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, gap: 5 }, tabLabel: { fontSize: 11, color: '#5d6872' },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 440, maxHeight: '85%', backgroundColor: '#fff', borderRadius: 22, padding: 24, gap: 18 },
   dialogTitle: { fontSize: 22, color: '#14222c', fontWeight: '600', marginBottom: 16 },

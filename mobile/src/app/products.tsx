@@ -1,3 +1,5 @@
+import { BottomTabs, isAdminRole } from '@/components/bottom-tabs';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { type AppColors, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -28,6 +30,8 @@ async function list(path: string, signal: AbortSignal) {
 }
 
 export default function ProductsScreen() {
+  const { user } = useCurrentUser();
+  const isAdmin = isAdminRole(user?.role);
   const theme = useAppColors();
   const insets = useSafeAreaInsets();
   const { top, bottom, left, right } = insets;
@@ -81,7 +85,7 @@ export default function ProductsScreen() {
       if (existing) existing.selected = selected;
       else items.push({ kind, filename, selected, addonIds: [] });
       await cartRequest('/checkout/draft', signal, { items });
-      if (!signal.aborted) router.push('/cart');
+      if (!signal.aborted) router.push({ pathname: '/cart', params: { source: 'products' } });
     } catch (error) {
       if (!signal.aborted) Alert.alert('Unable to open cart', error instanceof Error ? error.message : 'Please try again.');
     } finally {
@@ -148,7 +152,7 @@ export default function ProductsScreen() {
         <FlatList
           data={visible}
           keyExtractor={row => row.group + row.item.id}
-          contentContainerStyle={[s.content, { paddingBottom: bottom + 20 }]}
+          contentContainerStyle={[s.content, { paddingBottom: (user ? 0 : bottom) + 20 }]}
           onRefresh={refresh}
           refreshing={loading && rows.length > 0}
           renderItem={({ item, index }) => (
@@ -165,6 +169,7 @@ export default function ProductsScreen() {
             </Pressable> : undefined}
         />
       </View>
+      {user && <BottomTabs role={user.role} active={isAdmin ? 'More' : 'Products'} nested={isAdmin} disabled={!!buying} />}
     </View>
   );
 }

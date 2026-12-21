@@ -11,12 +11,64 @@ use App\Services\SubscriptionPlans;
 use App\Services\SubscriptionRenewals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class CheckoutController extends Controller
 {
+    private const NOTIFICATION_ROLES = ['super_admin', 'admin'];
+
+    public function notifications(Request $request): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, self::NOTIFICATION_ROLES, true), 403);
+        $data = $request->validate(['before' => ['sometimes', 'integer', 'min:1']]);
+        $query = DB::table('checkout_notifications as n')->where('n.recipient_id', $request->user()->id)
+            ->whereNull('n.viewed_at');
+        $total = $query->count();
+        $before = $data['before'] ?? null;
+        $notifications = $query->join('checkout_requests as c', 'c.id', 'n.checkout_request_id')
+            ->leftJoin('user_details as d', 'd.user_id', 'c.user_id')
+            ->when($before, fn ($query) => $query->where('n.id', '<', $before))
+            ->orderByDesc('n.id')->limit($before ? 20 : 5)
+            ->get(['n.id', 'n.created_at', 'c.billing->name as buyer_name', 'c.user_id', 'd.profile_image_path'])
+            ->map(fn (object $row): array => [
+                'id' => $row->id,
+                'buyer_name' => $row->buyer_name,
+                'created_at' => Carbon::parse($row->created_at)->toISOString(),
+                'profile_image_url' => $row->profile_image_path
+                    ? URL::temporarySignedRoute('users.image', now()->addMinutes(15), ['user' => $row->user_id, 'version' => hash('sha256', $row->profile_image_path)])
+                    : null,
+            ]);
+
+        return response()->json(['notifications' => $notifications, 'total' => $total])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function markNotificationsViewed(Request $request): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, self::NOTIFICATION_ROLES, true), 403);
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'max:100'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        DB::table('checkout_notifications')->where('recipient_id', $request->user()->id)
+            ->whereNull('viewed_at')->whereIn('id', $data['ids'])->update(['viewed_at' => now()]);
+
+        return response()->json(['message' => 'Notifications marked as viewed.']);
+    }
+
+    private function notifyAdministrators(int $checkoutId): void
+    {
+        DB::table('checkout_notifications')->insertUsing(
+            ['recipient_id', 'checkout_request_id', 'created_at'],
+            DB::table('users')->whereIn('role', self::NOTIFICATION_ROLES)->select('id')->selectRaw('?, ?', [$checkoutId, now()])
+        );
+    }
+
     public function cart(Request $request): JsonResponse
     {
         $items = DB::table('subscriptions')->where('user_id', $request->user()->id)
@@ -88,7 +140,8 @@ class CheckoutController extends Controller
         $ownerId = $renewal ? $renewals->subscription($actor, $renewal['subscription_id'])->user_id : ($customerId ?? $actor->id);
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         $created = false;
-        $record = DB::transaction(function () use ($data, $hash, $quotes, $access, $customerId, $ownerId, $actor, $renewal, $renewals, &$created): object {
+        $webCart = $request->header('X-Checkout-Source') === 'web-cart';
+        $record = DB::transaction(function () use ($data, $hash, $quotes, $access, $customerId, $ownerId, $actor, $renewal, $renewals, $webCart, &$created): object {
             $owner = User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
             $existing = DB::table('checkout_requests')->where('user_id', $ownerId)
                 ->where('request_key', $data['request_key'])->first();
@@ -106,6 +159,9 @@ class CheckoutController extends Controller
                     abort_unless((int) $term['value'] === (int) $renewal['value'] && $term['unit'] === $renewal['unit'], 409, 'Reload Cart to finish the previously saved renewal.');
                     $renewals->apply($subscription, $pending);
                     DB::table('checkout_requests')->where('id', $pending->id)->update(['request_key' => $data['request_key'], 'request_hash' => $hash]);
+                    if ($webCart) {
+                        $this->notifyAdministrators($pending->id);
+                    }
 
                     return DB::table('checkout_requests')->find($pending->id);
                 }
@@ -142,6 +198,9 @@ class CheckoutController extends Controller
                     array_push($categoryIds, ...$ids);
                 }
                 $access->grantCategories($owner, $categoryIds);
+            }
+            if ($webCart) {
+                $this->notifyAdministrators($id);
             }
             $created = true;
 

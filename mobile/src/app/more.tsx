@@ -1,4 +1,5 @@
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
@@ -7,19 +8,20 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const icon = (ios: string, material: string) => ({ ios, android: material, web: material } as SymbolViewProps['name']);
-const groups = [
+type MoreItem = { label: string; symbol: SymbolViewProps['name']; description: string; adminOnly?: boolean };
+const groups: { title: string; items: MoreItem[] }[] = [
   { title: 'Business', items: [
     { label: 'Marketplace', symbol: icon('storefront', 'storefront'), description: 'Discover products, compare plans and find your next tool' },
-    { label: 'Sheets', symbol: icon('tablecells', 'table_chart'), description: 'Create sheets, edit rows and collaborate' },
-    { label: 'Form Builder', symbol: icon('list.clipboard', 'assignment'), description: 'Build forms and collect responses in Sheets' },
+    { label: 'Sheets', adminOnly: true, symbol: icon('tablecells', 'table_chart'), description: 'Create sheets, edit rows and collaborate' },
+    { label: 'Form Builder', adminOnly: true, symbol: icon('list.clipboard', 'assignment'), description: 'Build forms and collect responses in Sheets' },
     { label: 'Activity Log', symbol: icon('clock.arrow.circlepath', 'history'), description: 'Review account and business activity' },
     { label: 'Products', symbol: icon('shippingbox', 'inventory_2'), description: 'View plans and add-ons' },
-    { label: 'Buy for Customer', symbol: icon('cart', 'shopping_cart'), description: 'Purchase on behalf of a customer' },
-    { label: 'Roles and Permissions', symbol: icon('person.badge.key', 'admin_panel_settings'), description: 'Manage team access and permissions' },
+    { label: 'Buy for Customer', adminOnly: true, symbol: icon('cart', 'shopping_cart'), description: 'Purchase on behalf of a customer' },
+    { label: 'Roles and Permissions', adminOnly: true, symbol: icon('person.badge.key', 'admin_panel_settings'), description: 'Manage team access and permissions' },
   ] },
   { title: 'Preferences', items: [
-    { label: 'Theme Colors', symbol: icon('paintpalette', 'palette'), description: 'Customize your app appearance' },
-    { label: 'Currencies', symbol: icon('banknote', 'payments'), description: 'Manage currency preferences' },
+    { label: 'Theme Colors', adminOnly: true, symbol: icon('paintpalette', 'palette'), description: 'Customize your app appearance' },
+    { label: 'Currencies', adminOnly: true, symbol: icon('banknote', 'payments'), description: 'Manage currency preferences' },
   ] },
   { title: 'Legal', items: [
     { label: 'Terms and Conditions', symbol: icon('doc.text', 'description'), description: 'Terms for using LuferaOne' },
@@ -27,7 +29,14 @@ const groups = [
   ] },
 ];
 
+const nonAdminGroups = groups
+  .map(group => ({ ...group, items: group.items.filter(item => !item.adminOnly) }))
+  .filter(group => group.items.length > 0);
+
 export default function MoreScreen() {
+  const { user } = useCurrentUser();
+  const isAdmin = user?.role === 'super_admin' || user?.role === 'admin';
+  const visibleGroups = isAdmin ? groups : nonAdminGroups;
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
@@ -53,7 +62,7 @@ export default function MoreScreen() {
             </Pressable>
           ))}
         </View>
-        {groups.map(group => (
+        {visibleGroups.map(group => (
           <View key={group.title} style={styles.group}>
             <Text accessibilityRole="header" style={styles.groupTitle}>{group.title}</Text>
             <View style={styles.card}>

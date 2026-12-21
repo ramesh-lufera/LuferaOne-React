@@ -20,7 +20,13 @@ function load(token = 'session', response = new Response('{}')) {
     return context.exports;
   }
   const api = compile('api', { './authStorage': auth });
-  return { ...compile('formBuilder', { './api': api, './authStorage': auth }), calls };
+  class ExpoFile extends Blob {
+    constructor(uri) {
+      assert.equal(uri, 'file:///cache/report.pdf');
+      super(['native file bytes'], { type: 'application/pdf' });
+    }
+  }
+  return { ...compile('formBuilder', { './api': api, './authStorage': auth, 'expo-file-system': { File: ExpoFile } }), calls };
 }
 
 const draft = { title: 'Feedback', description: '', active: true, fields: [] };
@@ -89,6 +95,16 @@ test('submissions allow fetch to generate the multipart boundary and preserve sk
   assert.equal(body.get('answers[1]'), 'A');
   assert.deepEqual(body.getAll('answers[2][]'), ['Red', 'Blue']);
   assert.equal(body.get('answers[3]').name, 'file.txt');
+});
+
+test('native document picker URIs are sent as readable files with the original name', async () => {
+  const service = load();
+  const form = { id: 8, revision: 'a'.repeat(64), draft: { ...draft, fields: [service.newField('file')] } };
+  await service.submitForm(form, [{ uri: 'file:///cache/report.pdf', name: 'monthly report.pdf' }]);
+  const file = service.calls[0].body.get('answers[0]');
+  assert.equal(file.name, 'monthly report.pdf');
+  assert.equal(file.type, 'application/pdf');
+  assert.equal(await file.text(), 'native file bytes');
 });
 
 test('failed submissions surface server conflicts without duplicate writes', async () => {
