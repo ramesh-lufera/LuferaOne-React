@@ -1,3 +1,4 @@
+import { BottomTabs } from '@/components/bottom-tabs';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -69,7 +70,7 @@ export default function SubscriptionDetailsScreen() {
       </Pressable>
       <Text accessibilityRole="header" style={styles.headerTitle}>Subscription Details</Text>
     </View>
-    <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: insets.bottom + 20 }]}>
+    <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: (user ? 0 : insets.bottom) + 20 }]}>
       {error ? <View accessibilityRole="alert" style={styles.state}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.primary}><Text style={styles.primaryText}>Try again</Text></Pressable></View> : !detail ? <View style={styles.state}><ActivityIndicator color={theme.main} /><Text style={styles.muted}>Loading subscription…</Text></View> : <>
         <View style={styles.identity}>
           <View style={styles.planIcon}><SymbolView name={{ ios: 'crown.fill', android: 'workspace_premium', web: 'workspace_premium' }} size={49} tintColor={theme.onMain} /></View>
@@ -113,6 +114,7 @@ export default function SubscriptionDetailsScreen() {
         </View>
       </>}
     </ScrollView>
+    {user && <BottomTabs role={user.role} active="Subscriptions" nested disabled={busy} />}
     <Modal visible={panel !== null} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}>
         <Text accessibilityRole="header" style={styles.sectionTitle}>{panel === 'approve' ? 'Approve Order' : detail?.status === 'pending' ? 'Cancel Order' : 'Cancel Subscription'}</Text>

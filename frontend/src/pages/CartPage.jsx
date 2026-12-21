@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { v4 as uuidv4 } from 'uuid';
 import { api } from '../services/api';
 import CheckoutPaymentInstructions from '../components/CheckoutPaymentInstructions';
-import { readCart, saveCart } from '../helper/shoppingCart';
+import { CART_CHECKOUT_SAVED_EVENT, readCart, saveCart } from '../helper/shoppingCart';
 import MasterLayout from '../masterLayout/MasterLayout';
 import ModulePageHeader from '../components/ModulePageHeader';
 import UpgradeCartPage from './UpgradeCartPage';
@@ -270,7 +270,7 @@ function CheckoutCart({ purchase }) {
     setSaving(true);
     try {
       await draftPending.current;
-      const result = await api('/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const result = await api('/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Checkout-Source': 'web-cart' },
         body: JSON.stringify({ ...payload, request_key: saveAttempt.current.key }) });
       if (!purchase && !isRenewal) saveCart([]);
       if (isRenewal) {
@@ -278,6 +278,7 @@ function CheckoutCart({ purchase }) {
         setAppliedPromo(null);
       }
       setSaved(result.checkout);
+      window.dispatchEvent(new Event(CART_CHECKOUT_SAVED_EVENT));
     } catch (error) {
       setSaveError(Object.values(error.errors ?? {}).flat()[0] || error.message);
     } finally {

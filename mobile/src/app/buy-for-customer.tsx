@@ -1,3 +1,4 @@
+import { MorePageLayout } from '@/components/more-page-layout';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -164,7 +165,8 @@ export default function BuyForCustomer() {
     </Pressable>;
   }
 
-  return <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <MorePageLayout disabled={busy}>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 14 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="Go back" disabled={busy} style={styles.back}
@@ -222,7 +224,8 @@ export default function BuyForCustomer() {
             onPress={() => { setPicker(undefined); item.select(); }}><Text style={[styles.name, theme.buttonLabel]}>{item.label}</Text></Pressable>} />
       </View>
     </Modal>
-  </KeyboardAvoidingView>;
+    </KeyboardAvoidingView>
+  </MorePageLayout>;
 }
 
 const createStyles = (theme: AppColors) => StyleSheet.create({

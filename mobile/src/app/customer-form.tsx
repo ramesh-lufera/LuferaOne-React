@@ -1,3 +1,5 @@
+import { BottomTabs } from '@/components/bottom-tabs';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { type AppColors, useAppColors, useAppStyles } from '@/hooks/use-app-colors';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -22,6 +24,7 @@ export default function CustomerFormScreen() {
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
+  const { user } = useCurrentUser();
   const [values, setValues] = useState<Record<string, string>>(emptyValues);
   const [userCode, setUserCode] = useState('');
   const [step, setStep] = useState(0);
@@ -102,7 +105,7 @@ export default function CustomerFormScreen() {
   return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
     <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 12 }]}><Pressable accessibilityRole="button" accessibilityLabel="Cancel" disabled={saving} onPress={() => router.back()} style={styles.back}><Text style={styles.headerText}>‹</Text></Pressable><Text style={styles.title}>{editing ? 'Edit User' : 'Add User'}</Text></View>
-    {loading ? <ActivityIndicator color={theme.accent ?? '#00aaa9'} style={styles.loading} /> : loadError ? <View style={styles.content}><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={styles.button}><Text style={styles.buttonText}>Try again</Text></Pressable></View> : <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 30 }]}>
+    {loading ? <ActivityIndicator color={theme.accent ?? '#00aaa9'} style={styles.loading} /> : loadError ? <View style={styles.content}><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => setAttempt(value => value + 1)} style={styles.button}><Text style={styles.buttonText}>Try again</Text></Pressable></View> : <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: (user ? 0 : insets.bottom) + 30 }]}>
       {!!userCode && <Text style={styles.hint}>User ID: {userCode}</Text>}
       <View style={styles.steps}>{steps.map((label, index) => <View key={label} style={styles.step}><Text style={[styles.number, index === step && styles.selected]}>{index + 1}</Text><Text style={styles.stepText}>{label}</Text></View>)}</View>
       <Text accessibilityRole="header" style={styles.heading}>{steps[step]}</Text>
@@ -110,6 +113,7 @@ export default function CustomerFormScreen() {
       {groups[step].map(({ key, label, max }) => <View key={key} style={styles.field}><Text style={styles.label}>{label}{['name', 'email', ...(!editing ? ['username', 'password'] : [])].includes(key) ? ' *' : ''}</Text><TextInput accessibilityLabel={label} editable={!saving} value={values[key]} onChangeText={value => update(key, value)} maxLength={max} autoCapitalize={['email', 'username', 'password'].includes(key) ? 'none' : key === 'gstin' ? 'characters' : 'sentences'} autoCorrect={false} keyboardType={key === 'email' ? 'email-address' : key === 'phone' ? 'phone-pad' : 'default'} secureTextEntry={key === 'password' && !showPassword} multiline={key === 'address'} style={[styles.input, !!errors[key] && styles.invalid, key === 'address' && styles.address]} />{!!errors[key] && <Text accessibilityRole="alert" style={styles.error}>{errors[key]}</Text>}{key === 'password' && <><Text style={styles.hint}>{editing ? 'Leave blank to keep the current password. ' : ''}{passwordHelp}</Text><Pressable accessibilityRole="button" onPress={() => setShowPassword(value => !value)} style={styles.passwordToggle}><Text style={styles.link}>{showPassword ? 'Hide password' : 'Show password'}</Text></Pressable></>}</View>)}
       <View style={styles.actions}>{step > 0 && <Pressable accessibilityRole="button" disabled={saving} onPress={() => changeStep(step - 1)} style={styles.secondary}><Text style={styles.link}>Back</Text></Pressable>}<Pressable accessibilityRole="button" disabled={saving} onPress={submit} style={[styles.button, saving && { opacity: 0.6 }]}>{saving ? <ActivityIndicator color={theme.onMain} /> : <Text style={styles.buttonText}>{step < 2 ? 'Next' : editing ? 'Update User' : 'Save User'}</Text>}</Pressable></View>
     </ScrollView>}
+    {user && <BottomTabs role={user.role} active="Customers" nested disabled={saving} />}
   </KeyboardAvoidingView>;
 }
 function createStyles(theme: AppColors) {

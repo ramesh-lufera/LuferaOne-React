@@ -1,3 +1,4 @@
+import { BottomTabs } from '@/components/bottom-tabs';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -68,7 +69,7 @@ export default function ManageSubscriptionScreen() {
       </Pressable>
       <Text accessibilityRole="header" style={styles.title}>Manage Subscription</Text>
     </View>
-    <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: insets.bottom + 24 }]}>
+    <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.content, { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: (user ? 0 : insets.bottom) + 24 }]}>
       {error ? <View accessibilityRole="alert" style={styles.state}><Text style={styles.error}>{error}</Text><Pressable accessibilityRole="button" onPress={() => setRetry((value) => value + 1)} style={styles.primary}><Text style={styles.buttonText}>Try again</Text></Pressable></View> : !detail ? <View style={styles.state}><ActivityIndicator color={theme.main} /><Text style={styles.subtitle}>Loading subscription…</Text></View> : <>
         <View style={styles.section}>
           <View style={styles.heading}><Text accessibilityRole="header" style={styles.sectionTitle}>Change Plan</Text><Text style={styles.subtitle}>Upgrade your plan</Text></View>
@@ -131,6 +132,7 @@ export default function ManageSubscriptionScreen() {
         </>}
       </>}
     </ScrollView>
+    {user && <BottomTabs role={user.role} active="Subscriptions" nested disabled={busy} />}
     {paymentMethod && detail ? <SubscriptionPaymentModal subscriptionId={detail.id} method={paymentMethod} onClose={() => setPaymentMethod(null)} onSaved={() => { setPaymentMethod(null); setNotice('Payment recorded successfully.'); setRetry((value) => value + 1); }} /> : null}
   </View>;
 }

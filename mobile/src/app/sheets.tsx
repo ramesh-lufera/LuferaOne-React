@@ -1,3 +1,4 @@
+import { BottomTabs } from '@/components/bottom-tabs';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -33,7 +34,7 @@ export default function SheetsScreen() {
   const [tab, setTab] = useState('My Sheets');
   const [sort, setSort] = useState<'recent' | 'name'>('recent');
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [section, setSection] = useState<'Forms' | 'Notifications' | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -123,7 +124,7 @@ export default function SheetsScreen() {
     <StatusBar style={theme.status} />
     <View style={[styles.header, { backgroundColor: accent, paddingTop: insets.top + 14, paddingLeft: insets.left + 20, paddingRight: insets.right + 18 }]}>
       <View style={styles.brand}><View style={styles.logo}><SheetIcon name="cloud" color={theme.onMain} size={49} /><Text style={[styles.logoOne, { color: theme.onMain }]}>1</Text></View><Text accessibilityRole="header" style={[styles.brandName, { color: theme.onMain }]}>LuferaSheets</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Notifications" style={styles.headerButton} onPress={() => setSection('Notifications')}><SheetIcon name="notifications" color={theme.onMain} size={26} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Notifications" style={styles.headerButton} onPress={() => setNotificationsOpen(true)}><SheetIcon name="notifications" color={theme.onMain} size={26} /></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Open profile" style={styles.avatar} onPress={() => router.push('/profile')}><Text style={[styles.initials, { color: theme.onMain }]}>{initials}</Text></Pressable>
     </View>
     <View accessibilityRole="tablist" style={[styles.tabs, { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
@@ -155,9 +156,7 @@ export default function SheetsScreen() {
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityLabel="Create a sheet" onPress={openCreate} style={({ pressed }) => [styles.fab, { backgroundColor: accent, right: insets.right + 22 }, pressed && styles.pressed]}><SheetIcon name="add" color={theme.onMain} size={36} /></Pressable>
     </View>
-    <View style={[styles.navigation, { paddingBottom: insets.bottom + 10, paddingLeft: insets.left + 6, paddingRight: insets.right + 6 }]}>
-      {[{ label: 'Home', icon: 'home' }, { label: 'Sheets', icon: 'table_chart' }, { label: 'Forms', icon: 'description' }, { label: 'Notifications', icon: 'notifications' }, { label: 'More', icon: 'more_horiz' }].map(item => <Pressable key={item.label} accessibilityRole="button" accessibilityState={{ selected: item.label === 'Sheets' }} style={styles.navItem} onPress={() => { if (item.label === 'Home') router.replace('/dashboard'); else if (item.label === 'More') router.push('/more'); else if (item.label === 'Sheets') setTab('My Sheets'); else setSection(item.label as 'Forms' | 'Notifications'); }}><SheetIcon name={item.icon} size={24} color={item.label === 'Sheets' ? accent : s.muted.color} /><Text numberOfLines={1} style={[styles.navLabel, item.label === 'Sheets' && { color: theme.link || accent, fontWeight: '700' }]}>{item.label}</Text></Pressable>)}
-    </View>
+    {user && <BottomTabs role={user.role} active="More" nested disabled={actionBusy} />}
     <SheetActionsMenu sheet={menuSheet} favorite={!!menuSheet && favoriteIds.includes(menuSheet.id)} onClose={() => setMenuSheet(null)} onAction={chooseAction} />
     <Modal visible={editSheet !== null} transparent animationType="fade" onRequestClose={() => { if (!actionBusy) setEditSheet(null); }}><View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}>
       <Text accessibilityRole="header" style={styles.emptyTitle}>{editMode === 'rename' ? 'Rename sheet' : 'Delete sheet?'}</Text>
@@ -166,7 +165,7 @@ export default function SheetsScreen() {
       <SheetButton title={actionBusy ? 'Saving…' : editMode === 'rename' ? 'Save name' : 'Delete sheet'} disabled={actionBusy || (editMode === 'rename' && !editName.trim())} onPress={saveEdit} />
       <SheetButton title="Cancel" secondary disabled={actionBusy} onPress={() => { setEditSheet(null); setActionError(''); }} />
     </View></View></Modal>
-    <Modal visible={section !== null} transparent animationType="fade" onRequestClose={() => setSection(null)}><View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}><SheetIcon name={section === 'Forms' ? 'description' : 'notifications'} size={36} color={accent} /><Text style={styles.emptyTitle}>{section}</Text><Text style={styles.emptyCopy}>{section === 'Forms' ? 'Sheet forms are not available yet. You can add and edit your data directly in a sheet.' : 'Sheet notifications are not available yet. You can check reminders inside your sheets.'}</Text><SheetButton title="Back to sheets" onPress={() => setSection(null)} /></View></View></Modal>
+    <Modal visible={notificationsOpen} transparent animationType="fade" onRequestClose={() => setNotificationsOpen(false)}><View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}><SheetIcon name="notifications" size={36} color={accent} /><Text style={styles.emptyTitle}>Notifications</Text><Text style={styles.emptyCopy}>Sheet notifications are not available yet. You can check reminders inside your sheets.</Text><SheetButton title="Back to sheets" onPress={() => setNotificationsOpen(false)} /></View></View></Modal>
     <Modal visible={creating} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!saving) setCreating(false); }}><View style={s.screen}><SheetHeader title="Create a sheet" onBack={() => { if (!saving) setCreating(false); }} /><View style={s.content}><Text style={s.text}>Sheet name</Text><TextInput autoFocus maxLength={255} placeholder="e.g. Project Tasks" style={s.input} value={name} onChangeText={setName} />{!!createError && <Text style={s.error}>{createError}</Text>}<SheetButton title={saving ? 'Creating…' : 'Create sheet'} disabled={!name.trim() || saving} onPress={() => void create()} /><SheetButton title="Cancel" secondary disabled={saving} onPress={() => setCreating(false)} /></View></View></Modal>
   </View>;
 }
@@ -220,7 +219,6 @@ function createStyles(theme: ReturnType<typeof useSheetTheme>) {
   sheetCopy: { flex: 1, minWidth: 0, gap: 5 }, sheetName: { fontSize: 17, fontWeight: '600', color: s.title.color, letterSpacing: -0.3 }, sheetMeta: { fontSize: 13, color: s.muted.color },
   loader: { paddingVertical: 22 }, state: { gap: 12 }, empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }, emptyTitle: { fontSize: 21, fontWeight: '600', color: s.title.color, textAlign: 'center' }, emptyCopy: { fontSize: 15, color: s.muted.color, lineHeight: 23, textAlign: 'center' },
   fab: { position: 'absolute', bottom: 16, width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.onMain },
-  navigation: { flexDirection: 'row', backgroundColor: s.card.backgroundColor, borderTopWidth: 1, borderColor: s.tabs.borderColor, paddingTop: 10 }, navItem: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 4 }, navLabel: { fontSize: 10, color: s.muted.color },
   pagination: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 14 }, pressed: { opacity: 0.65 },
   scrim: { flex: 1, backgroundColor: `${s.text.color}66`, padding: 24, alignItems: 'center', justifyContent: 'center' }, dialog: { width: '100%', maxWidth: 400, padding: 26, borderRadius: 24, backgroundColor: s.card.backgroundColor, alignItems: 'center', gap: 18 },
 });

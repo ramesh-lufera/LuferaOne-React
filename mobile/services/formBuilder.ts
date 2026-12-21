@@ -1,4 +1,5 @@
 import type { DocumentPickerAsset } from 'expo-document-picker';
+import { File as ExpoFile } from 'expo-file-system';
 import { ApiError, apiRequest } from './api';
 import { getAuthToken } from './authStorage';
 
@@ -163,8 +164,7 @@ export function submitForm(form: BuilderForm, answers: Answer[], copyEmail?: str
     if (!answer) return;
     if (Array.isArray(answer)) answer.forEach(item => body.append(key + '[]', item));
     else if (typeof answer === 'string') body.append(key, answer);
-    else if (answer.file) body.append(key, answer.file, answer.name);
-    else body.append(key, { uri: answer.uri, name: answer.name, type: answer.mimeType || 'application/octet-stream' } as unknown as Blob);
+    else body.append(key, answer.file ?? new ExpoFile(answer.uri), answer.name);
   });
   return request<{ message: string; emailWarning?: string }>(`/${form.id}/submissions`, { method: 'POST', body });
 }

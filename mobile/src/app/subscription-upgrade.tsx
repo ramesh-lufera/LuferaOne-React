@@ -1,3 +1,5 @@
+import { BottomTabs } from '@/components/bottom-tabs';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { useAppColors } from '@/hooks/use-app-colors';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -18,6 +20,7 @@ export default function SubscriptionUpgradeScreen() {
 }
 function UpgradeFlow({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
+  const { user } = useCurrentUser();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [checkout, setCheckout] = useState(false);
@@ -99,7 +102,7 @@ function UpgradeFlow({ id }: { id: string }) {
       {<ActionButton label={'‹ Back'} onPress={() => checkout && !saved ? setCheckout(false) : router.canGoBack() ? router.back() : router.replace('/subscriptions')} disabled={busy} secondary={true} />}
       <Text accessibilityRole="header" style={styles.title}>{checkout ? 'Upgrade Checkout' : 'Upgrade your plan'}</Text>
     </View>
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28, paddingLeft: insets.left + 22, paddingRight: insets.right + 22 }]}>
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: (user ? 0 : insets.bottom) + 28, paddingLeft: insets.left + 22, paddingRight: insets.right + 22 }]}>
       {loadError ? <><Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>{<ActionButton label={'Try again'} onPress={() => { setLoadError(''); setLoaded(null); setRetry(value => value + 1); }} />}</> : !data ? <ActivityIndicator color="#009fa5" /> : <>
         {data.pending_upgrade && !saved && <View style={styles.card}>
           <Text style={styles.heading}>An upgrade is already pending</Text><Text style={styles.body}>{data.current.name} → {data.pending_upgrade.name}</Text>
@@ -130,6 +133,7 @@ function UpgradeFlow({ id }: { id: string }) {
         </>}
       </>}
     </ScrollView>
+    {user && <BottomTabs role={user.role} active="Subscriptions" nested disabled={busy} />}
   </View>;
 }
 function PaymentInstructions({ method }: { method: PaymentMethod }) {

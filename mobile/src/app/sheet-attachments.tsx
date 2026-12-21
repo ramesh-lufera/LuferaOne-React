@@ -1,3 +1,4 @@
+import { MorePageLayout } from '@/components/more-page-layout';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -101,7 +102,8 @@ export default function SheetAttachmentsPage() {
   }
   const iconButton = { minWidth: 48, minHeight: 48, alignItems: 'center' as const, justifyContent: 'center' as const };
   const ordered = [...files].sort((a, b) => ascending ? a.name.localeCompare(b.name) : b.id - a.id);
-  return <View style={[s.screen, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+  return <MorePageLayout disabled={busy || pending.length > 0}>
+    <View style={[s.screen, { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
     <View style={{ paddingTop: insets.top + 8, paddingBottom: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: theme.main }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back to sheet" disabled={busy} onPress={close} style={iconButton}><SheetIcon name="arrow_back" size={28} color={theme.onMain} /></Pressable>
       <Text accessibilityRole="header" style={{ flex: 1, fontSize: 24, color: theme.onMain }}>{pending.length ? `${pending.length} ${pending.length === 1 ? 'item' : 'items'}` : 'Attachments'}</Text>
@@ -116,5 +118,6 @@ export default function SheetAttachmentsPage() {
     {!!success && !pending.length && <Text accessibilityRole="alert" style={[s.text, { paddingHorizontal: 20, paddingBottom: 12 }]}>{success}</Text>}
     {pending.length ? <View style={{ padding: 24 }}><SheetButton title={busy ? 'Uploading…' : 'UPLOAD'} disabled={busy || loading} onPress={() => void upload()} /></View> : <View style={{ position: 'absolute', bottom: insets.bottom + 24, right: insets.right + 22, gap: 15, alignItems: 'center' }}>{expanded && [{ label: 'Camera', icon: 'photo_camera' }, { label: 'Choose files or photos', icon: 'attach_file' }, { label: 'Attach link', icon: 'link' }].map(action => <Pressable key={action.label} accessibilityRole="button" accessibilityLabel={action.label} disabled={busy || loading} onPress={() => { if (action.icon === 'link') { setLinkOpen(true); setLink(''); setError(''); } else void pick(action.icon === 'photo_camera'); }} style={[iconButton, { width: 54, height: 54, borderRadius: 27, backgroundColor: s.card.backgroundColor, borderWidth: 1, borderColor: s.input.borderColor, elevation: 3 }]}><SheetIcon name={action.icon} size={27} /></Pressable>)}<Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'Close attachment menu' : 'Add attachment'} accessibilityState={{ expanded }} disabled={busy || loading} onPress={() => setExpanded(value => !value)} style={[iconButton, { width: 65, height: 65, borderRadius: 33, backgroundColor: theme.main }]}><SheetIcon name={expanded ? 'close' : 'add'} color={theme.onMain} size={34} /></Pressable></View>}
     <Modal visible={linkOpen} transparent animationType="fade" onRequestClose={() => setLinkOpen(false)}><View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: `${s.text.color}77` }}><View style={[s.card, { gap: 16 }]}><Text style={s.title}>Attach link</Text><Text style={s.muted}>The link is saved as an Internet Shortcut (.url) attachment.</Text><TextInput accessibilityLabel="Attachment URL" autoCapitalize="none" keyboardType="url" value={link} onChangeText={setLink} placeholder="https://example.com" placeholderTextColor={s.muted.color} style={s.input} /><SheetButton title="Add" disabled={!link.trim()} onPress={() => { try { const url = new URL(link.trim()); if (!['https:', 'http:'].includes(url.protocol)) throw new Error(); setPending(current => [...current, { uri: url.href, link: url.href, name: `${url.hostname}.url`, lastModified: Date.now(), mimeType: 'text/plain' }]); setLinkOpen(false); setExpanded(false); } catch { Alert.alert('Invalid link', 'Enter a complete http or https URL.'); } }} /><SheetButton title="Cancel" secondary onPress={() => setLinkOpen(false)} /></View></View></Modal>
-  </View>;
+    </View>
+  </MorePageLayout>;
 }

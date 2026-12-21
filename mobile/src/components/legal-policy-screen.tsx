@@ -1,4 +1,5 @@
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
@@ -12,6 +13,8 @@ import { ApiError } from '../../services/api';
 import { loadPolicy, policyTitles, savePolicy, type LegalPolicy, type PolicyKind } from '../../services/legalPolicies';
 
 export default function LegalPolicyScreen({ kind, editing = false }: { kind: PolicyKind; editing?: boolean }) {
+  const { user } = useCurrentUser();
+  const isAdmin = user?.role === 'super_admin' || user?.role === 'admin';
   const theme = useAppColors();
   const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
@@ -44,7 +47,7 @@ export default function LegalPolicyScreen({ kind, editing = false }: { kind: Pol
     <View style={[styles.header, { paddingTop: insets.top + 12, paddingLeft: insets.left + 12, paddingRight: insets.right + 18 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? `Back to ${title}` : 'Back to More'} onPress={() => router.canGoBack() ? router.back() : router.replace(editing ? { pathname: '/legal-policy', params: { kind } } : '/more')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor="#263d49" /></Pressable>
       <Text accessibilityRole="header" style={styles.title}>{editing ? `Edit ${title}` : title}</Text>
-      {!editing && <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${title}`} onPress={() => router.push({ pathname: '/legal-policy-edit', params: { kind } })} style={styles.edit}><SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={18} tintColor={theme.focusIcon ?? '#007b80'} /><Text style={styles.editText}>Edit</Text></Pressable>}
+      {!editing && isAdmin && <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${title}`} onPress={() => router.push({ pathname: '/legal-policy-edit', params: { kind } })} style={styles.edit}><SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={18} tintColor={theme.focusIcon ?? '#007b80'} /><Text style={styles.editText}>Edit</Text></Pressable>}
     </View>
     {loading ? <View style={styles.state}><ActivityIndicator color={theme.main} /><Text style={styles.muted}>Loading {title}…</Text></View> : error ? <View style={styles.state}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>{editing && error === 'Please sign in to edit this page.' && <Pressable accessibilityRole="button" onPress={() => router.push('/sign-in')} style={styles.edit}><Text style={styles.editText}>Sign In</Text></Pressable>}<Pressable accessibilityRole="button" onPress={() => setRevision(value => value + 1)} style={styles.edit}><Text style={styles.editText}>Try again</Text></Pressable></View> : policy && <>
 

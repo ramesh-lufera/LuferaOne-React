@@ -14,6 +14,7 @@ function harness(upload, pickResult) {
     'react-native': { ...Object.fromEntries(['View', 'Text', 'Pressable', 'ScrollView', 'ActivityIndicator', 'TextInput', 'Modal'].map(key => [key, key])), Platform: { OS: 'android' }, BackHandler: { addEventListener: () => ({ remove() {} }) }, Alert: { alert: () => {} } },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
     '@/components/sheets/ui': { useSheetTheme: () => theme, SheetButton: 'SheetButton', SheetIcon: 'SheetIcon' },
+    '@/components/more-page-layout': { MorePageLayout: 'MorePageLayout' },
     'expo-document-picker': { getDocumentAsync: async options => { assert.equal(options.copyToCacheDirectory, false, 'Android must retain the granted content URI instead of using a cache outside the Expo project'); return pickResult; } },
     'expo-image-picker': { __esModule: true }, 'expo-file-system/legacy': {},
     '../../services/sheets': { sheetContent: sheet => sheet.content, sheetDate: value => value, sheetRequest: async path => { calls.push(path); return path.endsWith('attachments') ? { attachments: [] } : { sheet: { content: { rows: [[{ rowId: 'row-one' }]] } } }; } },
@@ -38,7 +39,9 @@ test('attachment files are reviewed before uploading and appear after successful
   await app.find('accessibilityLabel', 'Choose files or photos').props.onPress(); await app.settle();
   assert.equal(app.calls.filter(Array.isArray).length, 0);
   assert.ok(app.find('title', 'UPLOAD'));
+  assert.equal(app.render().props.disabled, true, 'Keep tabs disabled while files are pending');
   app.find('title', 'UPLOAD').props.onPress(); await app.settle();
+  assert.equal(app.render().props.disabled, false, 'Re-enable tabs after upload');
   assert.equal(app.calls.filter(Array.isArray).length, 1);
   assert.equal(app.calls.find(Array.isArray)[0], 7);
   assert.equal(app.calls.find(Array.isArray)[1], 'row-one');

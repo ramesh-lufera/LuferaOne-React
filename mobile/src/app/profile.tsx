@@ -1,3 +1,4 @@
+import { BottomTabs } from '@/components/bottom-tabs';
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -20,12 +21,6 @@ const rows = [
   { label: 'Team Members', icon: icon('person.2', 'group') },
   { label: 'Support', icon: icon('questionmark.circle', 'help_outline') },
   { label: 'About LuferaOne', icon: icon('info.circle', 'info_outline') },
-];
-const tabs = [
-  { label: 'Home', icon: icon('house', 'home') },
-  { label: 'Subscriptions', icon: icon('calendar', 'event') },
-  { label: 'Customers', icon: icon('person', 'person_outline') },
-  { label: 'More', icon: icon('line.3.horizontal', 'menu') },
 ];
 
 export default function ProfileScreen() {
@@ -83,14 +78,7 @@ export default function ProfileScreen() {
           <Text style={styles.signOutText}>{signingOut ? 'Signing out…' : 'Sign Out'}</Text>
         </Pressable>
       </ScrollView>
-      <View style={[styles.navigation, { paddingBottom: insets.bottom + 8, paddingLeft: insets.left, paddingRight: insets.right }]}>
-        {tabs.filter(tab => tab.label !== 'Customers' || (!!user && user.role !== 'user')).map((tab) => (
-          <Pressable key={tab.label} accessibilityRole="button" accessibilityState={{ selected: tab.label === 'More' }} onPress={() => tab.label === 'Home' ? router.replace('/dashboard') : tab.label === 'Subscriptions' ? router.replace('/subscriptions') : tab.label === 'More' ? router.replace('/more') : tab.label === 'Customers' ? router.replace('/customers') : setSection(tab.label)} style={styles.tab}>
-            <SymbolView name={tab.icon} size={25} tintColor={tab.label === 'More' ? theme.main : '#5d6872'} />
-            <Text style={[styles.tabLabel, tab.label === 'More' && styles.active]}>{tab.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      {user && <BottomTabs role={user.role} active="More" nested disabled={signingOut} />}
       <Modal visible={section !== null} transparent animationType="fade" onRequestClose={() => setSection(null)}>
         <View style={styles.scrim}>
           <View accessibilityViewIsModal style={styles.dialog}>
@@ -122,10 +110,6 @@ const createStyles = (theme: AppColors) => StyleSheet.create({
   pressed: { opacity: 0.5 },
   signOut: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderWidth: 1, borderColor: '#929a9f', borderRadius: 19, marginTop: 18, padding: 10 },
   signOutText: { color: theme.buttonText ?? '#d85f50', fontSize: 19, fontWeight: '600' },
-  navigation: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#e7edef', paddingTop: 12, backgroundColor: '#fff' },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, gap: 5 },
-  tabLabel: { fontSize: 11, color: '#5d6872' },
-  active: { color: theme.main, fontWeight: '700' },
   scrim: { flex: 1, backgroundColor: '#14222c66', alignItems: 'center', justifyContent: 'center', padding: 28 },
   dialog: { width: '100%', maxWidth: 400, backgroundColor: '#fff', padding: 24, borderRadius: 20, gap: 18 },
   dialogCopy: { fontSize: 16, lineHeight: 24, color: '#505b62', textAlign: 'center' },
