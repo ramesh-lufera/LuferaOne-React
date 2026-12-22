@@ -284,15 +284,25 @@ test('active plan popup shows purchased add-on products and their saved amounts'
   expect(within(addons).queryByText('Hosting')).not.toBeInTheDocument();
 });
 
-test.each([['Approve', 'approve', 'approved', 'active', 'Approved'], ['Reject', 'reject', 'rejected', 'inactive', 'Rejected']])('admin %s action saves the decision and updates the displayed status', async (label, action, approval, status, statusLabel) => {
-  const active = { ...details, status: 'active', stored_status: 'active', approval_status: 'pending', can_manage: true, can_resume: false };
-  mockApi((path, options) => Promise.resolve(options?.method === 'PATCH' ? { subscription: { ...active, approval_status: approval, status, stored_status: status, status_label: statusLabel } } : path === '/subscriptions/1' ? { subscription: active } : page(path.includes('status=active') ? [active] : [])));
+test.each([
+  ['pending', 'Approve', 'approve', 'approved', 'active', 'Approved'],
+  ['active', 'Approve', 'approve', 'approved', 'active', 'Approved'],
+  ['inactive', 'Approve', 'approve', 'approved', 'active', 'Approved'],
+  ['active', 'Reject', 'reject', 'rejected', 'inactive', 'Rejected'],
+  ['pending', 'Reject', 'reject', 'rejected', 'inactive', 'Rejected'],
+  ['inactive', 'Reject', 'reject', 'rejected', 'inactive', 'Rejected'],
+])('%s plan %s action saves the decision and updates the displayed status', async (section, label, action, approval, status, statusLabel) => {
+  const plan = { ...details, status: section, stored_status: section, approval_status: section === 'inactive' && action === 'approve' ? 'rejected' : 'pending', can_manage: true, can_resume: false };
+  mockApi((path, options) => Promise.resolve(options?.method === 'PATCH' ? { subscription: { ...plan, approval_status: approval, status, stored_status: status, status_label: statusLabel } } : path === '/subscriptions/1' ? { subscription: plan } : page(path.includes(`status=${section}`) ? [plan] : [])));
   show();
-  fireEvent.click(await screen.findByRole('button', { name: 'Details for Hosting (CHK-000001)' }));
+  const openLabel = section === 'pending' ? 'View Hosting (CHK-000001)' : 'Details for Hosting (CHK-000001)';
+  fireEvent.click(await screen.findByRole('button', { name: openLabel }));
   const dialog = await screen.findByRole('dialog', { name: 'Subscription details' });
   fireEvent.click(await within(dialog).findByRole('button', { name: new RegExp(label) }));
   expect(await within(dialog).findByText(statusLabel)).toBeInTheDocument();
   expect(api).toHaveBeenCalledWith('/subscriptions/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ action }) }));
+  const [, request] = api.mock.calls.find(([, options]) => options?.method === 'PATCH');
+  expect(request.headers['X-Approval-Source']).toBe(section === 'pending' && action === 'approve' ? 'web-pending-plans' : 'web-plan-details');
   expect(within(dialog).getByRole('button', { name: new RegExp(label) })).toBeDisabled();
 });
 
@@ -344,7 +354,10 @@ test('Approve order appears below Cancel order and moves a purchased plan to Act
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Approve order' })).not.toBeInTheDocument());
   expect(await within(screen.getByRole('region', { name: 'Active Plans' })).findByText('Hosting')).toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: 'Pending Plans' })).queryByText('Hosting')).not.toBeInTheDocument();
-  expect(api).toHaveBeenCalledWith('/subscriptions/1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ action: 'approve' }) }));
+  expect(api).toHaveBeenCalledWith('/subscriptions/1', expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ action: 'approve' }),
+    headers: expect.objectContaining({ 'X-Approval-Source': 'web-pending-plans' }),
+  }));
 });
 
 test('a failed menu approval keeps the confirmation open and allows retry', async () => {

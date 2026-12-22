@@ -77,7 +77,7 @@ const MasterLayout = ({ children }) => {
                 <TopbarCartLink />
                 {/* ThemeToggleButton */}
                 <ThemeToggleButton />
-                {['super_admin', 'admin'].includes(accessUser?.role) && <TopbarNotifications key={accessUser.id} />}
+                {accessUser && <TopbarNotifications key={`${accessUser.id}-${accessUser.role}`} />}
                 <div className='dropdown'>
                   <button
                     className='d-flex justify-content-center align-items-center rounded-circle'
@@ -131,7 +131,7 @@ const MasterLayout = ({ children }) => {
                           My Account
                         </Link>
                       </li>
-                      <li>
+                      {accessUser?.role !== 'user' && <li>
                         <Link
                           className='dropdown-item text-black px-0 py-8 hover-bg-transparent hover-text-primary d-flex align-items-center gap-3'
                           to='/users-list'
@@ -142,7 +142,7 @@ const MasterLayout = ({ children }) => {
                           />
                           Users
                         </Link>
-                      </li>
+                      </li> }
                       <li>
                         <Link
                           className='dropdown-item text-black px-0 py-8 hover-bg-transparent hover-text-danger d-flex align-items-center gap-3'

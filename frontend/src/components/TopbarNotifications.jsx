@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../services/api';
+import { useAccessUser } from '../helper/AccessContext';
 import { CART_CHECKOUT_SAVED_EVENT } from '../helper/shoppingCart';
 import AuthBrandingImage from './AuthBrandingImage';
 import './TopbarNotifications.css';
@@ -19,6 +21,7 @@ function initials(name) {
 }
 
 export default function TopbarNotifications() {
+  const user = useAccessUser();
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [unread, setUnread] = useState(0);
@@ -85,12 +88,14 @@ export default function TopbarNotifications() {
     refresh();
     const timer = window.setInterval(refresh, 30000);
     window.addEventListener(CART_CHECKOUT_SAVED_EVENT, refresh);
+    window.addEventListener('subscription-order-reviewed', refresh);
     button.addEventListener('shown.bs.dropdown', show);
     button.addEventListener('hidden.bs.dropdown', collapse);
     return () => {
       pending.current?.abort();
       window.clearInterval(timer);
       window.removeEventListener(CART_CHECKOUT_SAVED_EVENT, refresh);
+      window.removeEventListener('subscription-order-reviewed', refresh);
       button.removeEventListener('shown.bs.dropdown', show);
       button.removeEventListener('hidden.bs.dropdown', collapse);
     };
@@ -148,17 +153,25 @@ export default function TopbarNotifications() {
         <span className="fw-semibold text-lg h-40-px rounded-circle bg-base d-flex justify-content-center align-items-center">{String(total).padStart(2, '0')}</span>
       </div>
       <div ref={list} className="notification-list overflow-y-auto scroll-sm pe-4" aria-live="polite">
-        {items.map(({ id, buyer_name: name, profile_image_url: photo, created_at: created }) =>
-          <div key={id} data-id={id} className="notification-row">
-            <AuthBrandingImage className="notification-avatar" src={photo} alt="">
-              <span className="notification-avatar" aria-hidden="true">{initials(name)}</span>
-            </AuthBrandingImage>
-            <div className="notification-message text-secondary-light text-sm">
-              <strong className="text-primary-light text-md fw-semibold" title={name}>{name}</strong>{' '}
-              has send a payment request
-            </div>
+        {items.map(({ id, type, buyer_name: name, profile_image_url: photo, created_at: created }) =>
+          <Link key={id} data-id={id} className="notification-row" to="/subscriptions"
+            onClick={() => { if (open) bell.current?.click(); }}>
+            {type === 'payment_approved' || type === 'order_rejected' ? <>
+              <span className="notification-avatar" aria-hidden="true">{initials(user?.name?.trim() || user?.username || 'User')}</span>
+              <div className="notification-message text-primary-light text-md fw-semibold">
+                {type === 'order_rejected' ? 'Your order has been cancelled.' : 'Your payment has been approved.'}
+              </div>
+            </> : <>
+              <AuthBrandingImage className="notification-avatar" src={photo} alt="">
+                <span className="notification-avatar" aria-hidden="true">{initials(name)}</span>
+              </AuthBrandingImage>
+              <div className="notification-message text-secondary-light text-sm">
+                <strong className="text-primary-light text-md fw-semibold" title={name}>{name}</strong>{' '}
+                has send a payment request
+              </div>
+            </>}
             <time className="text-secondary-light text-sm" dateTime={created} title={new Date(created).toLocaleString()}>{timeAgo(created)}</time>
-          </div>)}
+          </Link>)}
         {error && <div className="text-center py-12 text-sm" role="alert">Unable to load notifications.</div>}
         {!items.length && !error && <div className="text-center py-12 text-sm text-secondary-light">{loading ? 'Loading…' : 'No notifications yet.'}</div>}
       </div>

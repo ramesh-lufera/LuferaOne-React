@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Mail\Mailer;
 use Illuminate\Mail\Message;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
+use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 
 class SignupEmail
 {
@@ -53,7 +55,7 @@ class SignupEmail
         return rtrim(in_array($origin, $origins, true) ? $origin : (array_values($origins)[0] ?? 'http://localhost:5173'), '/');
     }
 
-    public function signupMailer(): Mailer
+    public function signupMailer(bool $startTls = false, ?string $caBundle = null): Mailer
     {
         $sender = trim((string) config('mail.mailers.smtp.username'));
         $password = preg_replace('/\s+/', '', (string) config('mail.mailers.smtp.password'));
@@ -68,9 +70,10 @@ class SignupEmail
 
         $mailer = Mail::build([
             'transport' => 'smtp',
-            'scheme' => 'smtps',
+            'scheme' => $startTls ? 'smtp' : 'smtps',
             'host' => 'smtp.gmail.com',
-            'port' => 465,
+            'port' => $startTls ? 587 : 465,
+            'require_tls' => true,
             'username' => $sender,
             'password' => $password,
             'timeout' => 5,
@@ -81,12 +84,39 @@ class SignupEmail
 
         $transport = $mailer->getSymfonyTransport();
         if ($transport instanceof SmtpTransport) {
+            if ($caBundle && ($stream = $transport->getStream()) instanceof SocketStream) {
+                $options = $stream->getStreamOptions();
+                $options['ssl']['cafile'] = $caBundle;
+                $stream->setStreamOptions($options);
+            }
+
             // Retry the connection before submitting the message to avoid duplicate emails.
             retry(2, fn () => $transport->start(), 0, fn (\Throwable $error): bool => $error instanceof TransportExceptionInterface
                 && $error->getCode() < 500);
         }
 
         return $mailer;
+    }
+
+    /** @return array<string, mixed> */
+    public function companyBranding(int $maxLogoWidth = 250): array
+    {
+        $branding = $this->emailBranding();
+        $company = Company::where('profile_key', 'shared')->first();
+        $branding['companyName'] = $company?->full_name ?: 'Lufera Infotech';
+        $branding['companyEmail'] = $company?->email;
+        $disk = Storage::disk('local');
+        if ($company?->logo_path && $disk->exists($company->logo_path)) {
+            $logo = $disk->get($company->logo_path);
+            $size = getimagesizefromstring($logo);
+            if ($size) {
+                $scale = min($maxLogoWidth / $size[0], 48 / $size[1], 1);
+                $branding = array_replace($branding, ['logo' => $logo, 'logoMime' => $size['mime'],
+                    'logoWidth' => max(1, (int) round($size[0] * $scale)), 'logoHeight' => max(1, (int) round($size[1] * $scale))]);
+            }
+        }
+
+        return $branding;
     }
 
     public function emailBranding(): array

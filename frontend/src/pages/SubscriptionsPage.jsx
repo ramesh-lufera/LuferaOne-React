@@ -17,6 +17,15 @@ const date = (value) => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'As
 const duration = (record) => `${record.duration_value} ${record.duration_unit}${Number(record.duration_value) === 1 ? '' : 's'}`;
 const planPeriod = (record) => duration(record).replace(/\b[a-z]/, (letter) => letter.toUpperCase());
 
+async function savePlanAction(id, payload, source) {
+  const headers = { 'Content-Type': 'application/json' };
+  const notify = source && ['approve', 'reject'].includes(payload.action);
+  if (notify) headers['X-Approval-Source'] = source;
+  const result = await api(`/subscriptions/${id}`, { method: 'PATCH', headers, body: JSON.stringify(payload) });
+  if (notify) window.dispatchEvent(new Event('subscription-order-reviewed'));
+  return result;
+}
+
 function PendingActions({ record, onCancel, onApprove, onSupport }) {
   const [open, setOpen] = useState(false);
   const target = useRef(null);
@@ -257,7 +266,10 @@ export default function SubscriptionsPage() {
     setSaving(true);
     setError('');
     try {
-      const result = await api(`/subscriptions/${detailId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...(action === 'auto_renewal' ? { auto_renewal: autoRenewal } : {}) }) });
+      const source = detailSection === 'pending' && action === 'approve' ? 'web-pending-plans' : 'web-plan-details';
+      const result = await savePlanAction(detailId, {
+        action, ...(action === 'auto_renewal' ? { auto_renewal: autoRenewal } : {}),
+      }, source);
       setDetail(result.subscription);
       if (action === 'approve' || action === 'reject') setDetailSection('active');
       setConfirm(null);
@@ -309,7 +321,7 @@ export default function SubscriptionsPage() {
     setActionBusy(true);
     setActionError('');
     try {
-      const result = await api(`/subscriptions/${record.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+      const result = await savePlanAction(record.id, { action }, 'web-pending-plans');
       if (action === 'cancel') {
         clearCancelledCart(record, result.subscription);
         setCancelRecord(null);
@@ -389,6 +401,8 @@ export default function SubscriptionsPage() {
         {detail && !confirm && <>
           {detail.can_resume && <Link className="btn btn-primary" to={`/cart?subscription=${detail.id}`}>Continue to Cart</Link>}
           {detail.can_manage && detail.payment_status !== 'not_submitted' && detail.status !== 'active' && detail.stored_status !== 'cancelled' && <button type="button" className="btn btn-primary" disabled={saving} onClick={() => setConfirm('activate')}>Activate plan</button>}
+          {detailSection === 'inactive' && detail.status === 'inactive' && detail.can_manage && detail.payment_status !== 'not_submitted' && detail.stored_status !== 'cancelled' &&
+            <button type="button" data-theme-exempt className="subscription-panel-button panel-reject" disabled={saving} onClick={() => update('reject')}><span aria-hidden="true">×</span> Reject</button>}
           {detail.can_manage && detail.status === 'active' && <button type="button" className="btn btn-outline-danger" disabled={saving} onClick={() => setConfirm('deactivate')}>Deactivate plan</button>}
           {detail.status === 'active' && <button type="button" className="btn btn-outline-primary" disabled={saving} onClick={() => update('auto_renewal', !detail.auto_renewal)}>{detail.auto_renewal ? 'Turn auto-renewal off' : 'Turn auto-renewal on'}</button>}
           {detail.status === 'pending' && <button type="button" className="btn btn-outline-danger" disabled={saving} onClick={() => setConfirm('cancel')}>Cancel plan</button>}

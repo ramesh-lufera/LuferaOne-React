@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveCheckoutRequest;
+use App\Services\BillingAccess;
 use App\Services\CheckoutQuote;
+use App\Services\OrderReviewEmail;
 use App\Services\RoleAccess;
 use App\Services\SubscriptionInvoicing;
 use App\Services\SubscriptionPlans;
@@ -55,7 +57,7 @@ class SubscriptionController extends Controller
         if ($details) {
             $checkout = DB::table('checkout_requests')->find($record->checkout_request_id);
             $data['management_settings'] = json_decode($record->management_settings ?? '{}', true, flags: JSON_THROW_ON_ERROR);
-            $data['payments'] = DB::table('payments')->where('subscription_id', $record->id)->orderByDesc('paid_at')->orderByDesc('id')->get()->map(fn (object $payment): array => ['id' => $payment->id, 'date' => CarbonImmutable::parse($payment->paid_at, 'UTC')->toIso8601String(), 'amount' => number_format($payment->amount_cents / 100, 2, '.', ''), 'payment_method' => $payment->payment_method, 'remarks' => $payment->remarks])->all();
+            $data['payments'] = DB::table('payments')->where('subscription_id', $record->id)->whereIn('invoice_id', app(BillingAccess::class)->invoices($request->user())->select('invoices.id'))->orderByDesc('paid_at')->orderByDesc('id')->get()->map(fn (object $payment): array => ['id' => $payment->id, 'date' => CarbonImmutable::parse($payment->paid_at, 'UTC')->toIso8601String(), 'amount' => number_format($payment->amount_cents / 100, 2, '.', ''), 'payment_method' => $payment->payment_method, 'remarks' => $payment->remarks])->all();
             $data['upgrade'] = app(SubscriptionUpgrades::class)->orderSummary($record);
             $terms = $this->renewalTerms($record);
             $price = str_starts_with($record->item_key, 'products:')
@@ -264,6 +266,22 @@ class SubscriptionController extends Controller
                 app(SubscriptionUpgrades::class)->activate($record);
             }
             DB::table('subscriptions')->where('id', $subscription)->update($fields);
+            $webReview = match ($request->header('X-Approval-Source')) {
+                'web-pending-plans' => $data['action'] === 'approve' && $record->status === 'pending',
+                'web-plan-details' => $data['action'] === 'reject'
+                    || ($data['action'] === 'approve' && in_array($record->status, ['active', 'inactive'], true)),
+                default => false,
+            };
+            if ($webReview && $record->approval_status !== $fields['approval_status']) {
+                $column = $data['action'] === 'reject' ? 'rejected_subscription_id' : 'approved_subscription_id';
+                DB::table('checkout_notifications')->updateOrInsert(
+                    [$column => $record->id],
+                    ['recipient_id' => $record->user_id, 'created_at' => now(), 'viewed_at' => null],
+                );
+                $origin = $request->header('Origin');
+                $decision = $fields['approval_status'];
+                DB::afterCommit(fn () => app(OrderReviewEmail::class)->send($record, $decision, $origin));
+            }
 
             return DB::table('subscriptions')->find($subscription);
         });

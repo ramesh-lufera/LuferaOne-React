@@ -9,6 +9,8 @@ use App\Services\CheckoutQuote;
 use App\Services\RoleAccess;
 use App\Services\SubscriptionPlans;
 use App\Services\SubscriptionRenewals;
+use App\Services\WebCartEmails;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -21,26 +23,43 @@ class CheckoutController extends Controller
 {
     private const NOTIFICATION_ROLES = ['super_admin', 'admin'];
 
+    private function recipientNotifications(User $user): Builder
+    {
+        return DB::table('checkout_notifications')->where('recipient_id', $user->id)
+            ->when(! in_array($user->role, self::NOTIFICATION_ROLES, true),
+                fn (Builder $query): Builder => $query->whereNull('checkout_request_id'));
+    }
+
     public function notifications(Request $request): JsonResponse
     {
-        abort_unless(in_array($request->user()->role, self::NOTIFICATION_ROLES, true), 403);
         $data = $request->validate(['before' => ['sometimes', 'integer', 'min:1']]);
-        $query = DB::table('checkout_notifications as n')->where('n.recipient_id', $request->user()->id)
-            ->whereNull('n.viewed_at');
-        $total = $query->count();
+        $query = $this->recipientNotifications($request->user());
         $before = $data['before'] ?? null;
-        $notifications = $query->join('checkout_requests as c', 'c.id', 'n.checkout_request_id')
+        $cursor = $before ? (clone $query)->where('id', $before)->first(['created_at', 'id']) : null;
+        abort_if($before && ! $cursor, 404);
+        $total = $query->whereNull('viewed_at')->count();
+        $notifications = $query->from('checkout_notifications as n')
+            ->leftJoin('checkout_requests as c', 'c.id', 'n.checkout_request_id')
             ->leftJoin('user_details as d', 'd.user_id', 'c.user_id')
-            ->when($before, fn ($query) => $query->where('n.id', '<', $before))
-            ->orderByDesc('n.id')->limit($before ? 20 : 5)
-            ->get(['n.id', 'n.created_at', 'c.billing->name as buyer_name', 'c.user_id', 'd.profile_image_path'])
+            ->when($cursor, fn (Builder $query): Builder => $query->whereRowValues(
+                ['n.created_at', 'n.id'], '<', [$cursor->created_at, $cursor->id]
+            ))
+            ->orderByDesc('n.created_at')->orderByDesc('n.id')->limit($before ? 20 : 5)
+            ->get(['n.id', 'n.created_at', 'n.approved_subscription_id', 'n.rejected_subscription_id', 'c.billing->name as buyer_name', 'c.user_id', 'd.profile_image_path'])
             ->map(fn (object $row): array => [
                 'id' => $row->id,
-                'buyer_name' => $row->buyer_name,
                 'created_at' => Carbon::parse($row->created_at)->toISOString(),
-                'profile_image_url' => $row->profile_image_path
-                    ? URL::temporarySignedRoute('users.image', now()->addMinutes(15), ['user' => $row->user_id, 'version' => hash('sha256', $row->profile_image_path)])
-                    : null,
+                ...match (true) {
+                    $row->rejected_subscription_id !== null => ['type' => 'order_rejected'],
+                    $row->approved_subscription_id !== null => ['type' => 'payment_approved'],
+                    default => [
+                        'type' => 'payment_request',
+                        'buyer_name' => $row->buyer_name,
+                        'profile_image_url' => $row->profile_image_path
+                            ? URL::temporarySignedRoute('users.image', now()->addMinutes(15), ['user' => $row->user_id, 'version' => hash('sha256', $row->profile_image_path)])
+                            : null,
+                    ],
+                },
             ]);
 
         return response()->json(['notifications' => $notifications, 'total' => $total])
@@ -49,14 +68,13 @@ class CheckoutController extends Controller
 
     public function markNotificationsViewed(Request $request): JsonResponse
     {
-        abort_unless(in_array($request->user()->role, self::NOTIFICATION_ROLES, true), 403);
         $data = $request->validate([
             'ids' => ['required', 'array', 'max:100'],
             'ids.*' => ['integer', 'min:1'],
         ]);
 
-        DB::table('checkout_notifications')->where('recipient_id', $request->user()->id)
-            ->whereNull('viewed_at')->whereIn('id', $data['ids'])->update(['viewed_at' => now()]);
+        $this->recipientNotifications($request->user())->whereNull('viewed_at')
+            ->whereIn('id', $data['ids'])->update(['viewed_at' => now()]);
 
         return response()->json(['message' => 'Notifications marked as viewed.']);
     }
@@ -141,7 +159,8 @@ class CheckoutController extends Controller
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         $created = false;
         $webCart = $request->header('X-Checkout-Source') === 'web-cart';
-        $record = DB::transaction(function () use ($data, $hash, $quotes, $access, $customerId, $ownerId, $actor, $renewal, $renewals, $webCart, &$created): object {
+        $origin = $request->header('Origin');
+        $record = DB::transaction(function () use ($data, $hash, $quotes, $access, $customerId, $ownerId, $actor, $renewal, $renewals, $webCart, $origin, &$created): object {
             $owner = User::whereKey($ownerId)->lockForUpdate()->firstOrFail();
             $existing = DB::table('checkout_requests')->where('user_id', $ownerId)
                 ->where('request_key', $data['request_key'])->first();
@@ -201,6 +220,7 @@ class CheckoutController extends Controller
             }
             if ($webCart) {
                 $this->notifyAdministrators($id);
+                DB::afterCommit(fn () => app(WebCartEmails::class)->send($owner, $checkout, $origin, self::NOTIFICATION_ROLES));
             }
             $created = true;
 

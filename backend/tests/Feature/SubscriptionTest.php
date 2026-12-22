@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use App\Models\User;
+use App\Services\SignupEmail;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class SubscriptionTest extends TestCase
@@ -270,14 +275,211 @@ class SubscriptionTest extends TestCase
         $this->patchJson('/api/subscriptions/'.$id, ['action' => 'approve'])->assertUnprocessable();
     }
 
+    private function configureReviewBranding(): void
+    {
+        $this->travelTo('2031-05-10 12:00:00');
+        Storage::fake('local');
+        Storage::disk('local')->put('companies/logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOuUAAAAASUVORK5CYII='));
+        Company::factory()->create(['full_name' => 'Example Company', 'logo_path' => 'companies/logo.png', 'email' => 'support@example.test']);
+        DB::table('theme_color_settings')->updateOrInsert(['id' => 1], ['palette_id' => 'custom', 'color' => '#198b8b', 'focus' => '#e0eeee', 'text' => '#ffffff']);
+        DB::table('currencies')->update(['active' => false]);
+        DB::table('currencies')->insert(['name' => 'Indian Rupee', 'code' => 'INR', 'symbol' => '₹', 'type' => 'Fiat', 'active' => true]);
+        config(['cors.allowed_origins' => ['https://app.example.test']]);
+    }
+
+    public function test_web_pending_plan_approval_emails_only_the_owner_once_with_the_invoice_and_recorded_payments(): void
+    {
+        $this->configureReviewBranding();
+        $owner = User::factory()->create(['name' => 'Philip <Samuel>', 'username' => 'differentusername']);
+        $plan = '/api/subscriptions/'.$this->checkout($owner)['id'];
+        $headers = ['X-Approval-Source' => 'web-pending-plans', 'Origin' => 'https://untrusted.example.test'];
+        $this->patchJson($plan, ['action' => 'approve'], $headers)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $details = $this->postJson($plan.'/payment-invoice')->assertOk()->json('subscription');
+        foreach (['42.50', '31.32'] as $amount) {
+            $this->postJson('/api/payments', ['invoice_id' => $details['invoice_id'], 'request_id' => (string) Str::uuid(),
+                'amount' => $amount, 'payment_method' => 'Bank Transfer', 'remarks' => 'Part payment'])->assertCreated();
+        }
+        $transport = Mail::mailer()->getSymfonyTransport();
+        $this->assertCount(0, $transport->messages());
+
+        $this->patchJson($plan, ['action' => 'approve'], $headers)->assertOk()->assertJsonPath('subscription.approval_status', 'approved');
+        $this->patchJson($plan, ['action' => 'approve'], $headers)->assertOk();
+
+        $this->assertDatabaseCount('payments', 2);
+        $this->assertCount(1, $transport->messages());
+        $message = $transport->messages()->first()->getOriginalMessage();
+        $this->assertSame('Order Approved', $message->getSubject());
+        $this->assertCount(1, $message->getTo());
+        $this->assertSame($owner->email, $message->getTo()[0]->getAddress());
+        $this->assertSame([], $message->getCc());
+        $this->assertSame([], $message->getBcc());
+        $html = $message->getHtmlBody();
+        foreach (['Hello <strong>Philip &lt;Samuel&gt;</strong>,', 'Your order has been approved by the admin. Here are the details:',
+            'Hosting', 'Invoice ID', $details['invoice_number'], 'Total Paid', '₹73.82', 'src="cid:', 'alt="Example Company"',
+            'background-color:#198b8b', 'View My Orders', 'href="https://app.example.test/subscriptions"', '2031 Example Company'] as $expected) {
+            $this->assertStringContainsString($expected, $html);
+        }
+        $this->assertStringNotContainsString('<Samuel>', $html);
+        $this->assertStringContainsString('Total Paid: ₹73.82', $message->getTextBody());
+    }
+
+    public function test_web_approval_stays_saved_if_email_delivery_fails(): void
+    {
+        $saved = $this->checkout(User::factory()->create());
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']), 'sanctum');
+        $this->partialMock(SignupEmail::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('signupMailer')->once()->andThrow(new \RuntimeException('Mail unavailable'));
+        });
+
+        $this->patchJson('/api/subscriptions/'.$saved['id'], ['action' => 'approve'], ['X-Approval-Source' => 'web-pending-plans'])
+            ->assertOk()->assertJsonPath('subscription.status', 'active');
+
+        $this->assertDatabaseHas('subscriptions', ['id' => $saved['id'], 'approval_status' => 'approved']);
+        $this->assertDatabaseHas('checkout_notifications', ['approved_subscription_id' => $saved['id']]);
+    }
+
+    public function test_web_active_and_inactive_plan_approvals_notify_the_owner_only_when_the_decision_changes(): void
+    {
+        $owner = User::factory()->create();
+        $saved = $this->checkout($owner);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $plan = '/api/subscriptions/'.$saved['id'];
+        $alerts = '/api/checkout/notifications';
+        $headers = ['X-Approval-Source' => 'web-plan-details'];
+
+        $this->actingAs($admin, 'sanctum')->patchJson($plan, ['action' => 'activate'], $headers)->assertOk();
+        $this->assertDatabaseCount('checkout_notifications', 0);
+        $transport = Mail::mailer()->getSymfonyTransport();
+        $this->assertCount(0, $transport->messages());
+        $this->patchJson($plan, ['action' => 'approve'], $headers)->assertOk()->assertJsonPath('subscription.status', 'active');
+        $this->assertCount(1, $transport->messages());
+        $approval = $transport->messages()->first()->getOriginalMessage();
+        $this->assertSame($owner->email, $approval->getTo()[0]->getAddress());
+        $this->assertStringContainsString('Invoice ID: Not issued', $approval->getTextBody());
+        $this->assertStringContainsString('Total Paid: $0.00', $approval->getTextBody());
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('payments', 0);
+        $this->getJson($alerts)->assertOk()->assertJsonPath('total', 0);
+        $notification = $this->actingAs($owner, 'sanctum')->getJson($alerts)->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('notifications.0.type', 'payment_approved');
+        $this->postJson($alerts.'/viewed', ['ids' => [$notification->json('notifications.0.id')]])->assertOk();
+
+        $this->actingAs($admin, 'sanctum')->patchJson($plan, ['action' => 'approve'], $headers)->assertOk();
+        $this->actingAs($owner, 'sanctum')->getJson($alerts)->assertOk()->assertJsonPath('total', 0);
+        $this->actingAs($admin, 'sanctum');
+        $this->patchJson($plan, ['action' => 'reject'], $headers)->assertOk()->assertJsonPath('subscription.status', 'inactive');
+        $this->assertCount(2, $transport->messages());
+        $cancelled = $transport->messages()->last()->getOriginalMessage();
+        $this->assertSame('Order Cancelled', $cancelled->getSubject());
+        $this->assertStringContainsString('href="mailto:info@luferatech.com"', $cancelled->getHtmlBody());
+        $rejection = $this->actingAs($owner, 'sanctum')->getJson($alerts)->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('notifications.0.type', 'order_rejected');
+        $this->postJson($alerts.'/viewed', ['ids' => [$rejection->json('notifications.0.id')]])->assertOk();
+
+        $other = $this->checkout($owner);
+        $this->actingAs($admin, 'sanctum')->patchJson('/api/subscriptions/'.$other['id'], ['action' => 'approve'],
+            ['X-Approval-Source' => 'web-pending-plans'])->assertOk();
+        $this->travel(1)->minute();
+        $this->actingAs($admin, 'sanctum')->patchJson($plan, ['action' => 'approve'], $headers)
+            ->assertOk()->assertJsonPath('subscription.approval_status', 'approved');
+        $this->assertCount(4, $transport->messages());
+        $this->assertSame('Order Approved', $transport->messages()->last()->getOriginalMessage()->getSubject());
+        $this->assertSame($owner->email, $transport->messages()->last()->getOriginalMessage()->getTo()[0]->getAddress());
+        $refreshedId = $notification->json('notifications.0.id');
+        $this->actingAs($owner, 'sanctum')->getJson($alerts)->assertOk()
+            ->assertJsonPath('total', 2)->assertJsonPath('notifications.0.type', 'payment_approved')
+            ->assertJsonPath('notifications.0.id', $refreshedId);
+        $this->postJson($alerts.'/viewed', ['ids' => [$refreshedId]])->assertOk();
+        $this->getJson($alerts.'?before='.$refreshedId)->assertOk()->assertJsonCount(1, 'notifications');
+    }
+
+    public function test_web_rejection_notifies_only_the_owner_for_each_pending_active_and_inactive_plan(): void
+    {
+        $this->configureReviewBranding();
+        DB::table('theme_color_settings')->where('id', 1)->update(['text' => '#123456']);
+        $owner = User::factory()->create(['username' => 'buyer123']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $pending = $this->checkout($owner);
+        $active = $this->checkout($owner);
+        $inactive = $this->checkout($owner);
+        $headers = ['X-Approval-Source' => 'web-plan-details'];
+        $alerts = '/api/checkout/notifications';
+        $this->patchJson('/api/subscriptions/'.$pending['id'], ['action' => 'reject'], $headers)->assertForbidden();
+        $this->assertDatabaseCount('checkout_notifications', 0);
+        $this->actingAs($admin, 'sanctum');
+        $this->patchJson('/api/subscriptions/'.$active['id'], ['action' => 'activate'])->assertOk();
+        $this->patchJson('/api/subscriptions/'.$inactive['id'], ['action' => 'activate'])->assertOk();
+        $this->patchJson('/api/subscriptions/'.$inactive['id'], ['action' => 'deactivate'])->assertOk();
+
+        $details = $this->postJson('/api/subscriptions/'.$pending['id'].'/payment-invoice')->assertOk()->json('subscription');
+        $transport = Mail::mailer()->getSymfonyTransport();
+        $this->assertCount(0, $transport->messages());
+        foreach ([$pending, $active, $inactive] as $plan) {
+            $this->patchJson('/api/subscriptions/'.$plan['id'], ['action' => 'reject'], $headers)
+                ->assertOk()->assertJsonPath('subscription.approval_status', 'rejected');
+        }
+
+        $this->getJson($alerts)->assertOk()->assertJsonPath('total', 0);
+        $this->actingAs(User::factory()->create(), 'sanctum')->getJson($alerts)->assertOk()->assertJsonPath('total', 0);
+        $response = $this->actingAs($owner, 'sanctum')->getJson($alerts)->assertOk()->assertJsonPath('total', 3)
+            ->assertJsonCount(3, 'notifications')->assertJsonMissingPath('notifications.0.buyer_name');
+        foreach ([0, 1, 2] as $index) {
+            $response->assertJsonPath("notifications.$index.type", 'order_rejected');
+        }
+        $this->postJson($alerts.'/viewed', ['ids' => array_column($response->json('notifications'), 'id')])->assertOk();
+        $this->actingAs($admin, 'sanctum')->patchJson('/api/subscriptions/'.$inactive['id'], ['action' => 'reject'], $headers)->assertOk();
+        $this->actingAs($owner, 'sanctum')->getJson($alerts)->assertOk()->assertJsonPath('total', 0);
+
+        $this->assertCount(3, $transport->messages());
+        foreach ($transport->messages() as $sent) {
+            $message = $sent->getOriginalMessage();
+            $this->assertSame('Order Cancelled', $message->getSubject());
+            $this->assertCount(1, $message->getTo());
+            $this->assertSame($owner->email, $message->getTo()[0]->getAddress());
+            $this->assertSame([], $message->getCc());
+            $this->assertSame([], $message->getBcc());
+        }
+        $cancellation = $transport->messages()->first()->getOriginalMessage();
+        $html = $cancellation->getHtmlBody();
+        foreach (['color:#ff2020;">Order Cancelled</h1>', 'Hello <strong>buyer123</strong>,',
+            'We regret to inform you that your order has been <strong style="color:#ff2020;">cancelled</strong> by the admin.',
+            'Hosting', 'Invoice ID', $details['invoice_number'], 'Total Paid', '₹0<', 'src="cid:', 'alt="Example Company"',
+            'If this was unexpected, please contact our support team for clarification.', 'bgcolor="#d92d2d"', 'background-color:#d92d2d',
+            'color:#ffffff', 'Contact Support', 'href="mailto:support@example.test"', '2031 Example Company'] as $expected) {
+            $this->assertStringContainsString($expected, $html);
+        }
+        $this->assertStringNotContainsString('#198b8b', $html);
+        $this->assertStringNotContainsString('#123456', $html);
+        $this->assertStringContainsString('Contact Support: mailto:support@example.test', $cancellation->getTextBody());
+    }
+
+    public function test_reviews_outside_the_web_actions_and_cancel_order_do_not_notify_the_owner(): void
+    {
+        $owner = User::factory()->create();
+        $first = $this->checkout($owner);
+        $second = $this->checkout($owner);
+        $third = $this->checkout($owner);
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+
+        $this->patchJson('/api/subscriptions/'.$first['id'], ['action' => 'approve'])->assertOk();
+        $this->patchJson('/api/subscriptions/'.$second['id'], ['action' => 'reject'])->assertOk();
+        $this->patchJson('/api/subscriptions/'.$third['id'], ['action' => 'cancel'], ['X-Approval-Source' => 'web-plan-details'])->assertOk();
+        $this->patchJson('/api/subscriptions/'.$third['id'], ['action' => 'reject'], ['X-Approval-Source' => 'web-plan-details'])->assertUnprocessable();
+
+        $this->assertDatabaseCount('checkout_notifications', 0);
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
+    }
+
     public function test_incomplete_checkout_cannot_be_approved_or_rejected(): void
     {
         $saved = $this->checkout(User::factory()->create(), false);
         $this->postJson('/api/checkout/draft', ['items' => $saved['payload']['items']])->assertOk();
         $id = DB::table('subscriptions')->value('id');
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
-        $this->patchJson('/api/subscriptions/'.$id, ['action' => 'approve'])->assertUnprocessable();
+        $this->patchJson('/api/subscriptions/'.$id, ['action' => 'approve'], ['X-Approval-Source' => 'web-pending-plans'])->assertUnprocessable();
         $this->patchJson('/api/subscriptions/'.$id, ['action' => 'reject'])->assertUnprocessable();
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
         $this->assertDatabaseHas('subscriptions', ['id' => $id, 'status' => 'pending', 'approval_status' => 'pending']);
     }
 

@@ -2,11 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\Company;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 class UpgradeConfirmationEmail
 {
@@ -41,7 +39,7 @@ class UpgradeConfirmationEmail
                 $currency = DB::table('currencies')->where('active', true)->orderBy('id')->first(['symbol']);
                 $symbol = $currency->symbol ?? $subscription->currency.' ';
                 $money = fn (int $cents): string => $symbol.number_format($cents / 100, 2);
-                $branding = $this->branding();
+                $branding = $this->email->companyBranding();
                 $view = [
                     ...$branding,
                     'name' => $user->name,
@@ -72,25 +70,5 @@ class UpgradeConfirmationEmail
 
             return ['status' => 'failed', 'message' => 'Your upgrade was saved, but the confirmation email could not be sent. You can retry the email. If it keeps failing, ask an administrator to check the email settings on the Credentials page.'];
         }
-    }
-
-    /** @return array<string, mixed> */
-    private function branding(): array
-    {
-        $branding = $this->email->emailBranding();
-        $company = Company::where('profile_key', 'shared')->first();
-        $branding['companyName'] = $company?->full_name ?: 'Lufera Infotech';
-        $disk = Storage::disk('local');
-        if ($company?->logo_path && $disk->exists($company->logo_path)) {
-            $logo = $disk->get($company->logo_path);
-            $size = getimagesizefromstring($logo);
-            if ($size) {
-                $scale = min(250 / $size[0], 48 / $size[1], 1);
-                $branding = array_replace($branding, ['logo' => $logo, 'logoMime' => $size['mime'],
-                    'logoWidth' => max(1, (int) round($size[0] * $scale)), 'logoHeight' => max(1, (int) round($size[1] * $scale))]);
-            }
-        }
-
-        return $branding;
     }
 }

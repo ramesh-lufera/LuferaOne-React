@@ -3,7 +3,7 @@ import { join } from 'path';
 /* global jest, test, expect, beforeEach, afterEach, __dirname */
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import useCompanyBranding from '../helper/useCompanyBranding';
 import MasterLayout from '../masterLayout/MasterLayout';
 import { AccessContext } from '../helper/AccessContext';
@@ -25,8 +25,8 @@ beforeEach(() => {
   api.mockReset().mockResolvedValue({ total: 0, notifications: [] });
 });
 afterEach(() => { cleanup(); useCompanyBranding.mockReturnValue({}); });
-function show(modules, path = '/', role = 'admin') {
-  return render(<MemoryRouter initialEntries={[path]}><AccessContext.Provider value={{ name: 'Admin', role, modules }}><MasterLayout><p>Module content</p></MasterLayout></AccessContext.Provider></MemoryRouter>);
+function show(modules, path = '/', role = 'admin', name = 'Admin') {
+  return render(<MemoryRouter initialEntries={[path]}><AccessContext.Provider value={{ name, role, modules }}><MasterLayout><p>Module content</p></MasterLayout></AccessContext.Provider></MemoryRouter>);
 }
 
 test('shows a selected category without requiring Categories management access', async () => {
@@ -116,6 +116,44 @@ test('404 does not expand every group sharing a placeholder destination', () => 
   }
 });
 
+test.each(['user', 'auditor', 'manager'])('anchors the first visible bottom group for %s without Sheets access', async (role) => {
+  listSidebarCategories.mockResolvedValue([{ id: 12, name: 'Hosting Plans', page_path: '/categories/hosting-plans' }]);
+  const view = show(['dashboard', 'category:12'], '/', role);
+  const sidebar = view.container.querySelector('aside');
+  const navigation = within(sidebar);
+  expect(await navigation.findByRole('link', { name: 'Hosting Plans' })).toBeInTheDocument();
+  expect(navigation.queryByRole('button', { name: 'LuferaSheets' })).not.toBeInTheDocument();
+  const billing = navigation.getByRole('button', { name: 'Billing' }).closest('li');
+  expect(billing).toHaveClass('sidebar-bottom-start');
+  expect(sidebar.querySelectorAll('.sidebar-bottom-start')).toHaveLength(1);
+  expect(navigation.getByRole('link', { name: 'Dashboard' }).closest('li')).not.toHaveClass('sidebar-bottom-start');
+  expect(navigation.getByRole('link', { name: 'Hosting Plans' }).closest('li')).not.toHaveClass('sidebar-bottom-start');
+});
+ 
+test('regular users see only Dashboard, assigned categories, Billing, and Log-Out even with other module grants', async () => {
+  listSidebarCategories.mockResolvedValue([{ id: 12, name: 'Hosting Plans', page_path: '/categories/hosting-plans' }]);
+  const view = show(['dashboard', 'category:12', 'sheets', 'form-builder', 'categories', 'products', 'company', 'theme-colors', 'invoices'], '/', 'user');
+  const sidebar = view.container.querySelector('aside');
+  expect(await within(sidebar).findByRole('link', { name: 'Hosting Plans' })).toBeInTheDocument();
+  const labels = Array.from(sidebar.querySelector('#sidebar-menu').children).map((item) => item.querySelector('a')?.textContent);
+  expect(labels).toEqual(['Dashboard', 'Hosting Plans', 'Billing', 'Log-Out']);
+  expect(within(sidebar).getByRole('button', { name: 'Billing' }).closest('li')).toHaveClass('sidebar-bottom-start');
+  expect(within(sidebar).getByRole('link', { name: 'Invoice', exact: true })).toBeInTheDocument();
+});
+ 
+test('regular users do not see Users beneath My Account in the header profile menu', () => {
+  const view = show(['*'], '/', 'user');
+  const header = within(view.container.querySelector('.navbar-header'));
+  expect(header.getByRole('link', { name: 'My Account' })).toBeInTheDocument();
+  expect(header.queryByRole('link', { name: 'Users', exact: true })).not.toBeInTheDocument();
+});
+ 
+test.each(['admin', 'super_admin'])('%s retains the Users link in the header profile menu', (role) => {
+  const view = show(['*'], '/', role);
+  const header = within(view.container.querySelector('.navbar-header'));
+  expect(header.getByRole('link', { name: 'Users', exact: true })).toHaveAttribute('href', '/users-list');
+});
+
 test('expanded sidebar uses Company Logo and minimized sidebar uses Site Logo with fallbacks', () => {
   useCompanyBranding.mockReturnValue({ logo_url: '/company-logo.png', site_logo_url: '/site-logo.png' });
   const view = show(['*']);
@@ -130,17 +168,34 @@ test('expanded sidebar uses Company Logo and minimized sidebar uses Site Logo wi
   expect(view.container.querySelector('.sidebar-logo .light-logo')).toHaveAttribute('src', '/assets/images/logo.png');
 });
 
-test.each(['user', 'auditor', 'manager'])('hides the bell and skips notification requests for %s', (role) => {
-  show(['*'], '/', role);
-  expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
-  expect(api).not.toHaveBeenCalled();
+test.each(['user', 'auditor', 'manager', 'admin', 'super_admin'])('keeps the bell visible without a badge when %s has no unread notifications', async (role) => {
+  show([], '/', role);
+  await screen.findByText('No notifications yet.');
+  const bell = screen.getByRole('button', { name: 'Notifications' });
+  expect(bell).toBeVisible();
+  expect(bell).toHaveTextContent(/^$/);
+});
+
+test.each([
+  ['user', 'payment_approved', 'Your payment has been approved.'],
+  ['admin', 'payment_approved', 'Your payment has been approved.'],
+  ['user', 'order_rejected', 'Your order has been cancelled.'],
+  ['admin', 'order_rejected', 'Your order has been cancelled.'],
+])('shows the %s account its %s message and initials', async (role, type, message) => {
+  api.mockResolvedValue({ total: 1, notifications: [
+    { id: 24, type, created_at: new Date().toISOString() },
+  ] });
+  show(['*'], '/', role, 'Priya Shah');
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(screen.getByText('PS')).toHaveClass('notification-avatar');
+  expect(screen.getByRole('button', { name: 'Notifications' })).toHaveTextContent('1');
+  expect(screen.queryByText(/has send a payment request/)).not.toBeInTheDocument();
 });
 
 test.each(['admin', 'super_admin'])('shows payment requests and older entries in the %s topbar', async (role) => {
   const entry = { buyer_name: 'Test Buyer', created_at: new Date(Date.now() - 23 * 60000).toISOString() };
-  api.mockResolvedValueOnce({ total: 6, notifications: [6, 5, 4, 3, 2].map((id) => ({ ...entry, id })) })
-    .mockResolvedValueOnce({ total: 6, notifications: [{ ...entry, id: 1, buyer_name: 'First Buyer' }] });
-  const view = show(['*'], '/', role);
+  api.mockImplementation((path) => Promise.resolve(path.startsWith('/sheets/') ? { total: 0, notifications: [] } : { total: 6, notifications: path.includes('?before=') ? [{ ...entry, id: 1, buyer_name: 'First Buyer' }] : [6, 5, 4, 3, 2].map((id) => ({ ...entry, id })) }));
+  const view = show(['users'], '/', role);
   const topbar = within(view.container.querySelector('.navbar-header'));
   expect(topbar.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
   expect(await topbar.findByText('06')).toBeInTheDocument();
@@ -150,6 +205,22 @@ test.each(['admin', 'super_admin'])('shows payment requests and older entries in
   fireEvent.click(topbar.getByRole('button', { name: 'See All Notification' }));
   expect(await topbar.findByText('First Buyer')).toBeInTheDocument();
   expect(api).toHaveBeenLastCalledWith('/checkout/notifications?before=2', expect.anything());
+});
+
+test.each(['payment_request', 'payment_approved', 'order_rejected'])('clicking a %s notification opens Subscriptions', async (type) => {
+  api.mockResolvedValue({ total: 1, notifications: [
+    { id: 13, type, buyer_name: 'Test Buyer', created_at: new Date().toISOString() },
+  ] });
+  render(<MemoryRouter><AccessContext.Provider value={{ role: 'admin', name: 'Admin', modules: ['*'] }}>
+    <Routes>
+      <Route path="/" element={<MasterLayout />} />
+      <Route path="/subscriptions" element={<h1>Subscriptions</h1>} />
+    </Routes>
+  </AccessContext.Provider></MemoryRouter>);
+  const row = await screen.findByRole('link', { name: /Just now/ });
+  expect(row).toHaveAttribute('href', '/subscriptions');
+  fireEvent.click(row);
+  expect(await screen.findByRole('heading', { name: 'Subscriptions' })).toBeInTheDocument();
 });
 
 test('only visible rows are marked viewed and disappear after closing the bell', async () => {
@@ -164,12 +235,12 @@ test('only visible rows are marked viewed and disappear after closing the bell',
     const created_at = new Date().toISOString();
     const visible = { id: 2, buyer_name: 'Visible Buyer', created_at };
     const older = { id: 1, buyer_name: 'Older Buyer', created_at };
-    api.mockResolvedValue({ total: 2, notifications: [visible, older] });
-    show(['*']);
+    api.mockImplementation((path) => Promise.resolve(path.startsWith('/sheets/') ? { total: 0, notifications: [] } : { total: 2, notifications: [visible, older] }));
+    show(['users']);
     const bell = screen.getByRole('button', { name: 'Notifications' });
     await screen.findByText('Visible Buyer');
     expect(window.IntersectionObserver).not.toHaveBeenCalled();
-    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledTimes(2);
     fireEvent(bell, new Event('shown.bs.dropdown'));
     await waitFor(() => expect(observe).toHaveBeenCalledTimes(2));
     const rows = observe.mock.calls.map(([target]) => target);
@@ -181,7 +252,7 @@ test('only visible rows are marked viewed and disappear after closing the bell',
     }));
     expect(bell).toHaveTextContent('1');
     expect(screen.getByText('Visible Buyer')).toBeInTheDocument();
-    api.mockResolvedValue({ total: 1, notifications: [older] });
+    api.mockImplementation((path) => Promise.resolve(path.startsWith('/sheets/') ? { total: 0, notifications: [] } : { total: 1, notifications: [older] }));
     fireEvent(bell, new Event('hidden.bs.dropdown'));
     await screen.findByText('01');
     fireEvent(bell, new Event('shown.bs.dropdown'));
