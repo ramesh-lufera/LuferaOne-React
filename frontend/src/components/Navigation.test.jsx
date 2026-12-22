@@ -182,9 +182,9 @@ test.each([
   ['user', 'order_rejected', 'Your order has been cancelled.'],
   ['admin', 'order_rejected', 'Your order has been cancelled.'],
 ])('shows the %s account its %s message and initials', async (role, type, message) => {
-  api.mockResolvedValue({ total: 1, notifications: [
+  api.mockImplementation((path) => Promise.resolve(path.startsWith('/sheets/') ? { total: 0, notifications: [] } : { total: 1, notifications: [
     { id: 24, type, created_at: new Date().toISOString() },
-  ] });
+  ] }));
   show(['*'], '/', role, 'Priya Shah');
   expect(await screen.findByText(message)).toBeInTheDocument();
   expect(screen.getByText('PS')).toHaveClass('notification-avatar');
@@ -208,9 +208,9 @@ test.each(['admin', 'super_admin'])('shows payment requests and older entries in
 });
 
 test.each(['payment_request', 'payment_approved', 'order_rejected'])('clicking a %s notification opens Subscriptions', async (type) => {
-  api.mockResolvedValue({ total: 1, notifications: [
+  api.mockImplementation((path) => Promise.resolve(path.startsWith('/sheets/') ? { total: 0, notifications: [] } : { total: 1, notifications: [
     { id: 13, type, buyer_name: 'Test Buyer', created_at: new Date().toISOString() },
-  ] });
+  ] }));
   render(<MemoryRouter><AccessContext.Provider value={{ role: 'admin', name: 'Admin', modules: ['*'] }}>
     <Routes>
       <Route path="/" element={<MasterLayout />} />
@@ -295,4 +295,15 @@ test.each(['LuferaSheets', 'Billing', 'Inventory', 'Settings'])('%s expands beyo
     fireEvent.click(toggle);
     expect(window.getComputedStyle(submenu).display).toBe('none');
   } finally { style.remove(); }
+});
+
+
+test('combines upcoming sheet reminders with payment notifications in the bell', async () => {
+  api.mockImplementation((path) => Promise.resolve(path.startsWith('/sheets/') ? { total: 1, notifications: [{ id: 8, sheet_id: 7, sheet_name: 'Follow-up', note: 'Review the proposal', reminder_at: new Date(Date.now() + 3600000).toISOString() }] } : { total: 1, notifications: [{ id: 8, type: 'payment_approved', created_at: new Date().toISOString() }] }));
+  show(['sheets'], '/', 'user');
+  expect(await screen.findByText(/Your reminder is due in 1 hour/)).toBeInTheDocument();
+  expect(screen.getByText('Review the proposal')).toBeInTheDocument();
+  expect(await screen.findByText('Your payment has been approved.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Notifications' })).toHaveTextContent('2');
+  expect(screen.getByRole('link', { name: 'Follow-up' })).toHaveAttribute('href', '/sheet?id=7');
 });

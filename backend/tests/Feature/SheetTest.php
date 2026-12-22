@@ -54,6 +54,21 @@ class SheetTest extends TestCase
         $this->putJson($endpoint, ['version' => 3, 'content' => ['rows' => [$rows[1]]]])->assertOk();
     }
 
+    public function test_reminders_accept_browser_timezone_aliases_and_keep_the_utc_time(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $sheet = Sheet::factory()->create();
+        foreach (['Asia/Calcutta', 'Asia/Kolkata', 'US/Eastern', 'UTC'] as $version => $timezone) {
+            $rows = [
+                [['value' => '', 'rowId' => 'task-a']],
+                [['value' => '', 'rowId' => 'task-b', 'reminderAt' => '2027-01-01T12:00:00Z', 'reminderTimezone' => $timezone]],
+            ];
+            $this->putJson('/api/sheets/'.$sheet->id, ['version' => $version, 'content' => ['rows' => $rows]])
+                ->assertOk()->assertJsonPath('sheet.content.rows.1.0.reminderTimezone', $timezone)
+                ->assertJsonPath('sheet.content.rows.1.0.reminderAt', '2027-01-01T12:00:00Z');
+        }
+    }
+
     public function test_row_metadata_rejects_invalid_reminders_and_duplicate_row_identifiers(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');

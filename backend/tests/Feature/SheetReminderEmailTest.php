@@ -90,6 +90,9 @@ class SheetReminderEmailTest extends TestCase
         $this->assertTrue($service->send($sheet, [$reminder], 1, null, upcoming: true));
         $messages = Mail::mailer()->getSymfonyTransport()->messages();
         $this->assertStringContainsString('01 Jun 2027, 05:30 PM IST', $messages->last()->getOriginalMessage()->getHtmlBody());
+        $reminder['reminderTimezone'] = 'Asia/Calcutta';
+        $this->assertTrue($service->send($sheet, [$reminder], 1, null, upcoming: true));
+        $this->assertStringContainsString('01 Jun 2027, 05:30 PM IST', $messages->last()->getOriginalMessage()->getHtmlBody());
         $reminder['reminderTimezone'] = 'America/New_York';
         $this->assertTrue($service->send($sheet, [$reminder], 1, null, upcoming: true));
         $this->assertStringContainsString('01 Jun 2027, 08:00 AM EDT', $messages->last()->getOriginalMessage()->getHtmlBody());
