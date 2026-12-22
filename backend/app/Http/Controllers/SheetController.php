@@ -6,7 +6,12 @@ use App\Http\Requests\StoreSheetRequest;
 use App\Models\Sheet;
 use App\Models\SheetAttachment;
 use App\Models\SheetComment;
+use App\Services\SheetColumnTypes;
+use App\Services\SheetReminderEmail;
+use App\Services\SheetReminderSchedule;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -77,12 +82,15 @@ class SheetController extends Controller
             'content' => ['required', 'array:rows,headers,columnWidths,columnSettings'],
             'content.rows' => ['required', 'array', 'list', 'min:1', 'max:200'],
             'content.rows.*' => ['required', 'array', 'list', 'min:1', 'max:'.$maxColumns],
-            'content.rows.*.*' => ['required', 'array:value,bold,italic,underline,strikethrough,fontFamily,fontSize,color,backgroundColor,textAlign,rowId,locked,reminderAt,reminderNote'],
+            'content.rows.*.*' => ['required', 'array:value,bold,italic,underline,strikethrough,fontFamily,fontSize,color,backgroundColor,textAlign,rowId,locked,reminderAt,reminderNote,reminderEmail,reminderTimezone,attachmentId'],
             'content.rows.*.0.rowId' => ['sometimes', 'required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_-]+$/', 'distinct'],
             'content.rows.*.0.locked' => ['sometimes', 'boolean'],
             'content.rows.*.0.reminderAt' => ['sometimes', 'nullable', 'date'],
+            'content.rows.*.0.reminderTimezone' => ['sometimes', 'nullable', 'timezone'],
+            'content.rows.*.0.reminderEmail' => ['sometimes', 'nullable', 'email', 'max:254'],
             'content.rows.*.0.reminderNote' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'content.rows.*.*.value' => ['present', 'nullable', 'string', 'max:2000'],
+            'content.rows.*.*.attachmentId' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'content.rows.*.*.bold' => ['sometimes', 'boolean'],
             'content.rows.*.*.italic' => ['sometimes', 'boolean'],
             'content.rows.*.*.underline' => ['sometimes', 'boolean'],
@@ -93,7 +101,10 @@ class SheetController extends Controller
             'content.rows.*.*.backgroundColor' => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'content.rows.*.*.textAlign' => ['sometimes', Rule::in(['left', 'center', 'right'])],
             'content.columnSettings' => ['sometimes', 'array', 'list', 'max:'.$maxColumns],
-            'content.columnSettings.*' => ['array:locked,hidden'],
+            'content.columnSettings.*' => ['array:locked,hidden,type,options'],
+            'content.columnSettings.*.type' => ['sometimes', Rule::in(SheetColumnTypes::TYPES)],
+            'content.columnSettings.*.options' => ['sometimes', 'array', 'list', 'max:100'],
+            'content.columnSettings.*.options.*' => ['required', 'string', 'max:255'],
             'content.columnSettings.*.locked' => ['sometimes', 'boolean'],
             'content.columnSettings.*.hidden' => ['sometimes', 'boolean'],
             'content.headers' => ['sometimes', 'array', 'list', 'min:1', 'max:'.$maxColumns],
@@ -112,6 +123,7 @@ class SheetController extends Controller
             'name' => ['required', 'string', 'max:255'],
             ...$this->contentRules(),
         ]);
+        app(SheetColumnTypes::class)->validate($data['content']);
         $sheet = new Sheet(['name' => trim($data['name'])]);
         $sheet->content = $data['content'];
         $sheet->created_by = $request->user()->id;
@@ -121,7 +133,7 @@ class SheetController extends Controller
         return response()->json(['sheet' => $sheet->only(['id', 'name', 'content', 'version']), 'message' => 'Sheet imported successfully.'], 201);
     }
 
-    public function update(Request $request, Sheet $sheet): JsonResponse
+    public function update(Request $request, Sheet $sheet, SheetReminderEmail $reminderEmail, SheetReminderSchedule $schedules): JsonResponse
     {
         $data = $request->validate([
             'version' => ['required', 'integer', 'min:0'],
@@ -133,6 +145,7 @@ class SheetController extends Controller
         if (! array_key_exists('columnSettings', $data['content']) && $oldSettings) {
             $data['content']['columnSettings'] = $oldSettings;
         }
+        app(SheetColumnTypes::class)->validate($data['content'], $sheet->id);
         foreach ($oldSettings as $column => $settings) {
             if (! ($settings['locked'] ?? false)) {
                 continue;
@@ -177,10 +190,37 @@ class SheetController extends Controller
             unset($existingRow[0]['locked'], $incomingRow[0]['locked']);
             abort_unless($existingRow == $incomingRow, 422, 'Unlock the row before changing its cells or reminder.');
         }
-        $updated = Sheet::whereKey($sheet->id)->where('version', $data['version'])->update([
-            'content' => json_encode($data['content']), 'version' => $data['version'] + 1, 'updated_at' => now(),
-        ]);
-        abort_unless($updated, 409, 'This sheet changed in another session. Reload before saving again.');
+        $existingRows = collect($sheet->content['rows'] ?? [])->keyBy(fn (array $cells, int $index): string => $cells[0]['rowId'] ?? 'legacy-'.$sheet->id.'-'.$index);
+        $emailRows = [];
+        foreach ($data['content']['rows'] as $index => $cells) {
+            $reminder = $cells[0];
+            if (empty($reminder['reminderAt']) || empty($reminder['reminderEmail'])) {
+                continue;
+            }
+            $rowId = $reminder['rowId'] ?? 'legacy-'.$sheet->id.'-'.$index;
+            $previous = $existingRows->get($rowId)[0] ?? [];
+            if (empty($previous['reminderAt'])
+                || ! CarbonImmutable::parse($previous['reminderAt'])->equalTo(CarbonImmutable::parse($reminder['reminderAt']))
+                || ($previous['reminderEmail'] ?? '') !== $reminder['reminderEmail']
+                || ($previous['reminderNote'] ?? '') !== ($reminder['reminderNote'] ?? '')) {
+                $emailRows[$index] = $cells;
+            }
+        }
+        DB::transaction(function () use ($sheet, $data, $emailRows, $request, $reminderEmail, $schedules): void {
+            $updated = Sheet::whereKey($sheet->id)->where('version', $data['version'])->update([
+                'content' => json_encode($data['content']), 'version' => $data['version'] + 1, 'updated_at' => now(),
+            ]);
+            abort_unless($updated, 409, 'This sheet changed in another session. Reload before saving again.');
+            $schedules->sync($sheet->fresh(), $request->user()->id);
+            foreach ($emailRows as $index => $cells) {
+                if (! $reminderEmail->send($sheet, $cells, $index + 1, $request->header('Origin'))) {
+                    throw new HttpResponseException(response()->json([
+                        'code' => 'SHEET_REMINDER_EMAIL_SEND_FAILED',
+                        'message' => 'The reminder could not be saved because its email could not be sent. Check the email credentials on the Credentials page and try again.',
+                    ], 503));
+                }
+            }
+        });
         $request->attributes->set('activity_entity_id', $sheet->id);
 
         return response()->json(['sheet' => $sheet->fresh()->only(['id', 'name', 'content', 'version', 'updated_at']), 'message' => 'Sheet saved successfully.']);

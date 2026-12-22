@@ -26,6 +26,7 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SheetAttachmentController;
 use App\Http\Controllers\SheetCommentController;
 use App\Http\Controllers\SheetController;
+use App\Http\Controllers\SheetReminderNotificationController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SubscriptionUpgradeController;
 use App\Http\Controllers\TaxController;
@@ -177,8 +178,8 @@ Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':invoice-settings'
 Route::get('/invoice-settings/logo', [InvoiceSettingsController::class, 'logo'])
     ->middleware(['signed', 'throttle:120,1'])->name('invoice-settings.logo');
 
+Route::get('/invoices', [InvoiceController::class, 'index'])->middleware('auth:sanctum');
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':invoices'])->group(function () {
-    Route::get('/invoices', [InvoiceController::class, 'index']);
     Route::get('/invoices/next-number', [InvoiceController::class, 'nextNumber']);
     Route::post('/invoices', [InvoiceController::class, 'store']);
     Route::put('/invoices/{invoice}', [InvoiceController::class, 'update'])->whereNumber('invoice');
@@ -267,6 +268,11 @@ Route::get('/products/{product}/images/{image}', [ProductController::class, 'ima
     ->middleware(['signed', 'throttle:120,1'])->name('products.image');
 Route::get('/external/products/{product}', [ProductController::class, 'external'])
     ->where('product', '[a-z0-9-]+')->middleware('throttle:120,1');
+
+Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+    Route::get('/sheets/reminder-notifications', [SheetReminderNotificationController::class, 'index']);
+    Route::post('/sheets/reminder-notifications/viewed', [SheetReminderNotificationController::class, 'viewed']);
+});
 
 Route::get('/checkout/notifications', [CheckoutController::class, 'notifications'])
     ->middleware(['auth:sanctum', 'throttle:60,1,checkout-notifications']);

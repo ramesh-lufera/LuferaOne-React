@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SheetButton, SheetHeader, SheetIcon, useSheetTheme } from '@/components/sheets/ui';
-import { StatusBar } from 'expo-status-bar';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { SheetActionsMenu, type SheetAction } from '@/components/sheets/sheet-actions-menu';
 import { loadSheetFavorites, storeSheetFavorites } from '../../services/sheetFavorites';
@@ -121,12 +120,10 @@ export default function SheetsScreen() {
   const sheets = [...(result?.data || [])].filter(sheet => tab !== 'Favorites' || favoriteIds.includes(sheet.id)).sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
   const accent = theme.main;
   return <View style={styles.screen}>
-    <StatusBar style={theme.status} />
-    <View style={[styles.header, { backgroundColor: accent, paddingTop: insets.top + 14, paddingLeft: insets.left + 20, paddingRight: insets.right + 18 }]}>
-      <View style={styles.brand}><View style={styles.logo}><SheetIcon name="cloud" color={theme.onMain} size={49} /><Text style={[styles.logoOne, { color: theme.onMain }]}>1</Text></View><Text accessibilityRole="header" style={[styles.brandName, { color: theme.onMain }]}>LuferaSheets</Text></View>
+    <SheetHeader title="Sheets" right={<>
       <Pressable accessibilityRole="button" accessibilityLabel="Notifications" style={styles.headerButton} onPress={() => setNotificationsOpen(true)}><SheetIcon name="notifications" color={theme.onMain} size={26} /></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Open profile" style={styles.avatar} onPress={() => router.push('/profile')}><Text style={[styles.initials, { color: theme.onMain }]}>{initials}</Text></Pressable>
-    </View>
+    </>} />
     <View accessibilityRole="tablist" style={[styles.tabs, { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]}>
       {['My Sheets', 'Shared With Me', 'Favorites'].map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }} onPress={() => setTab(item)} style={styles.tab}><Text numberOfLines={1} style={[styles.tabLabel, tab === item && { color: theme.link || accent, fontWeight: '700' }]}>{item}</Text>{tab === item && <View style={[styles.underline, { backgroundColor: accent }]} />}</Pressable>)}
     </View>
@@ -194,11 +191,6 @@ function createStyles(theme: ReturnType<typeof useSheetTheme>) {
   const { s } = theme;
   return StyleSheet.create({
   screen: { flex: 1, backgroundColor: s.screen.backgroundColor },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 17 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  logo: { width: 50, height: 48, alignItems: 'center', justifyContent: 'center' },
-  logoOne: { position: 'absolute', fontSize: 25, fontWeight: '600', top: 12, left: 21 },
-  brandName: { fontSize: 22, fontWeight: '600', letterSpacing: -0.5 },
   headerButton: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: `${theme.onMain}40`, borderWidth: 1, borderColor: `${theme.onMain}35`, alignItems: 'center', justifyContent: 'center' },
   initials: { fontSize: 14, fontWeight: '600' },

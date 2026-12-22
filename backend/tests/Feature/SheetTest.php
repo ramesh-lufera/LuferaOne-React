@@ -37,11 +37,11 @@ class SheetTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
         $sheet = Sheet::factory()->create();
         $rows = [array_fill(0, 4, ['value' => 'Task A']), array_fill(0, 4, ['value' => 'Task B'])];
-        $rows[0][0] = ['value' => '', 'rowId' => 'task-a', 'locked' => true, 'reminderAt' => '2026-12-01T12:00:00.000Z', 'reminderNote' => 'Review task'];
+        $rows[0][0] = ['value' => '', 'rowId' => 'task-a', 'locked' => true, 'reminderAt' => '2026-12-01T12:00:00.000Z', 'reminderNote' => 'Review task', 'reminderEmail' => 'reminders@example.com'];
         $rows[1][0] = ['value' => '', 'rowId' => 'task-b'];
         $endpoint = '/api/sheets/'.$sheet->id;
         $this->putJson($endpoint, ['version' => 0, 'content' => ['rows' => $rows]])->assertOk();
-        $this->getJson($endpoint)->assertOk()->assertJsonPath('sheet.content.rows.0.0.locked', true)->assertJsonPath('sheet.content.rows.0.0.reminderNote', 'Review task');
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('sheet.content.rows.0.0.locked', true)->assertJsonPath('sheet.content.rows.0.0.reminderNote', 'Review task')->assertJsonPath('sheet.content.rows.0.0.reminderEmail', 'reminders@example.com');
         $edited = $rows;
         $edited[0][1]['value'] = 'Changed';
         $this->putJson($endpoint, ['version' => 1, 'content' => ['rows' => $edited]])->assertUnprocessable();
@@ -60,7 +60,7 @@ class SheetTest extends TestCase
         $sheet = Sheet::factory()->create();
         $row = array_fill(0, 4, ['value' => '']);
         $row[0]['rowId'] = 'task-a';
-        foreach ([['reminderAt' => 'invalid'], ['reminderNote' => str_repeat('x', 1001)], ['locked' => 'invalid']] as $metadata) {
+        foreach ([['reminderTimezone' => 'Invalid/Zone'], ['reminderEmail' => 'invalid'], ['reminderAt' => 'invalid'], ['reminderNote' => str_repeat('x', 1001)], ['locked' => 'invalid']] as $metadata) {
             $invalid = $row;
             $invalid[0] = [...$invalid[0], ...$metadata];
             $this->putJson('/api/sheets/'.$sheet->id, ['version' => 0, 'content' => ['rows' => [$invalid]]])->assertUnprocessable();

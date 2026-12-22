@@ -1,6 +1,6 @@
-export function importContent(matrix, useHeaders = true) {
+export function importContent(matrix, useHeaders = true, includeEmpty = false) {
   const values = matrix.map((row) => Array.from(row, (cell) => String(cell ?? '')));
-  while (values.length && values[values.length - 1].every((cell) => !cell.trim())) values.pop();
+  while (!includeEmpty && values.length && values[values.length - 1].every((cell) => !cell.trim())) values.pop();
   if (!values.length) throw new Error('The selected worksheet is empty.');
   const width = Math.max(...values.map((row) => row.length));
   if (width > 50) throw new Error('Import supports up to 50 data columns.');

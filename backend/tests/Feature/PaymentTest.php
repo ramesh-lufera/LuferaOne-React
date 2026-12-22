@@ -164,4 +164,73 @@ class PaymentTest extends TestCase
             ->assertJsonPath('payment.payer.name', 'Old Billing Name')
             ->assertJsonPath('payment.payer.address', 'Old Billing Address');
     }
+
+    public function test_billing_visibility_is_based_on_ownership_even_with_all_module_permissions(): void
+    {
+        $first = $this->subscription();
+        $second = $this->subscription();
+        $owner = User::findOrFail(DB::table('subscriptions')->where('id', $first)->value('user_id'));
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin, 'sanctum');
+        $ownInvoice = $this->postJson('/api/subscriptions/'.$first.'/payment-invoice')->assertOk()->json('subscription.invoice_id');
+        $otherInvoice = $this->postJson('/api/subscriptions/'.$second.'/payment-invoice')->assertOk()->json('subscription.invoice_id');
+        $ownPayment = $this->postJson('/api/payments', $this->payload($ownInvoice))->assertCreated()->json('payment.id');
+        $otherPayment = $this->postJson('/api/payments', $this->payload($otherInvoice))->assertCreated()->json('payment.id');
+        DB::table('roles')->where('name', 'user')->update(['modules' => '["*"]']);
+        DB::table('invoices')->where('id', $otherInvoice)->update(['customer_name' => 'Private Other Customer', 'customer_email' => $owner->email]);
+
+        $this->actingAs($owner, 'sanctum');
+        $this->getJson('/api/invoices?per_page=10')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $ownInvoice);
+        $this->getJson('/api/invoices?search=Private')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/payments')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $ownPayment);
+        $this->getJson('/api/payments?search=Private')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/invoices/'.$ownInvoice)->assertOk();
+        $this->getJson('/api/invoices/'.$otherInvoice)->assertNotFound();
+        $this->getJson('/api/payments/'.$otherPayment)->assertNotFound();
+        $this->getJson('/api/subscriptions/'.$second)->assertOk()->assertJsonCount(0, 'subscription.payments');
+        $this->postJson('/api/invoices/'.$otherInvoice.'/send', [])->assertNotFound();
+        $this->postJson('/api/payments', $this->payload($otherInvoice))->assertForbidden();
+
+        foreach ([$admin, User::factory()->create(['role' => 'super_admin'])] as $administrator) {
+            $this->actingAs($administrator, 'sanctum');
+            $this->getJson('/api/invoices')->assertOk()->assertJsonPath('total', 2);
+            $this->getJson('/api/payments')->assertOk()->assertJsonPath('total', 2);
+            $this->getJson('/api/invoices/'.$otherInvoice)->assertOk();
+            $this->getJson('/api/payments/'.$otherPayment)->assertOk();
+        }
+    }
+
+    public function test_manual_and_renewal_invoices_remain_visible_only_to_the_customer(): void
+    {
+        $subscription = $this->subscription();
+        $record = DB::table('subscriptions')->where('id', $subscription)->first();
+        $owner = User::findOrFail($record->user_id);
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $invoices = [];
+        foreach (['Manual', 'Renewal'] as $name) {
+            $invoice = $this->postJson('/api/invoices', [
+                'request_id' => (string) Str::uuid(), 'customer_name' => $name,
+                'customer_email' => $owner->email, 'issued_on' => '2026-12-22',
+                'items' => [['description' => 'Service', 'quantity' => 1, 'unit_price' => '100.00']],
+            ])->assertCreated()->json('invoice.id');
+            $invoices[] = $invoice;
+            $this->postJson('/api/payments', $this->payload($invoice))->assertCreated();
+        }
+        DB::table('checkout_requests')->where('id', $record->checkout_request_id)->update([
+            'renewal_subscription_id' => $subscription, 'renewal_invoice_id' => $invoices[1],
+        ]);
+        DB::table('invoices')->where('id', $invoices[1])->update(['customer_email' => 'different@example.test']);
+        $this->actingAs($owner, 'sanctum');
+        $this->getJson('/api/invoices')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/payments')->assertOk()->assertJsonPath('total', 2);
+        foreach ($invoices as $invoice) {
+            $this->getJson('/api/invoices/'.$invoice)->assertOk();
+        }
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        $this->getJson('/api/invoices')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/payments')->assertOk()->assertJsonPath('total', 0);
+        foreach ($invoices as $invoice) {
+            $this->getJson('/api/invoices/'.$invoice)->assertNotFound();
+        }
+    }
 }

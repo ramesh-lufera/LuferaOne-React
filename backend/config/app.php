@@ -67,6 +67,8 @@ return [
 
     'timezone' => 'UTC',
 
+    'reminder_timezone' => env('REMINDER_TIMEZONE', 'Asia/Kolkata'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

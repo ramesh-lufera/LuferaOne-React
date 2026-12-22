@@ -39,11 +39,30 @@ class InvoiceSettingsTest extends TestCase
         $this->actingAs(User::factory()->create(), 'sanctum');
         $this->getJson('/api/invoice-settings')->assertForbidden();
         $this->putJson('/api/invoice-settings', $this->settings())->assertForbidden();
-        $this->getJson('/api/invoices')->assertForbidden();
+        $this->getJson('/api/invoices')->assertOk()->assertJsonPath('total', 0);
         DB::table('roles')->where('name', 'user')->update(['modules' => json_encode(['invoices'])]);
-        $this->getJson('/api/invoices/next-number')->assertOk()->assertJsonPath('next_invoice_number', 'INV-0001');
-        $this->postJson('/api/invoices', $this->invoice())->assertCreated();
+        $this->getJson('/api/invoices/next-number')->assertForbidden();
+        $this->postJson('/api/invoices', $this->invoice())->assertForbidden();
         $this->getJson('/api/invoice-settings')->assertForbidden();
+    }
+
+    public function test_only_administrator_roles_can_create_invoices_even_with_wildcard_module_access(): void
+    {
+        foreach (['user', 'auditor'] as $role) {
+            DB::table('roles')->where('name', $role)->update(['modules' => '["*"]']);
+            $this->actingAs(User::factory()->create(['role' => $role]), 'sanctum');
+            $this->getJson('/api/invoices/next-number')->assertForbidden();
+            $this->postJson('/api/invoices', $this->invoice())->assertForbidden();
+        }
+        $this->assertDatabaseCount('invoices', 0);
+        foreach (['admin', 'super_admin'] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]), 'sanctum');
+            $this->getJson('/api/invoices/next-number')->assertOk();
+            $payload = $this->invoice();
+            $invoice = $this->postJson('/api/invoices', $payload)->assertCreated()->json('invoice');
+            $this->postJson('/api/invoices', $payload)->assertCreated()->assertJsonPath('invoice.id', $invoice['id']);
+        }
+        $this->assertDatabaseCount('invoices', 2);
     }
 
     public function test_saved_settings_reload_and_series_preserves_zeros_and_expands_on_rollover(): void

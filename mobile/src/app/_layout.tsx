@@ -8,7 +8,7 @@ SplashScreen.setOptions({ duration: 600, fade: true });
 
 // Pages with their own bottom bar or busy state handle their tabs locally.
 const morePages = new Set([
-  'billing', 'marketplace', 'marketplace-category', 'marketplace-item',
+  'billing', 'invoice-create', 'marketplace', 'marketplace-category', 'marketplace-item',
   'sheet-editor', 'form-builder', 'activity-log', 'activity-log-details', 'roles-permissions',
   'theme-colors', 'currencies', 'legal-policy', 'legal-policy-edit',
 ]);

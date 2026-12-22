@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\BillingAccess;
 use App\Services\RoleAccess;
 use App\Services\SubscriptionRenewals;
 use App\Services\SubscriptionUpgrades;
@@ -16,13 +17,10 @@ class PaymentController extends Controller
 {
     private function records(Request $request): Builder
     {
-        $access = app(RoleAccess::class);
-        $manages = $access->allows($request->user(), 'invoices') || $access->allows($request->user(), 'subscriptions') || $access->allows($request->user(), 'payment-history');
-
         return DB::table('payments as p')->join('invoices as i', 'i.id', '=', 'p.invoice_id')
             ->leftJoin('subscriptions as s', 's.id', '=', 'p.subscription_id')
             ->select('p.id', 'p.invoice_id', 'p.subscription_id', 'p.amount_cents', 'p.payment_method', 'p.remarks', 'p.paid_at', 'i.invoice_number', 'i.customer_name', 'i.customer_email', 'i.customer_phone', 'i.customer_address', 'i.total_cents', 'i.items as invoice_items', 's.user_id as customer_user_id', 's.name as service', 's.business_name', 's.components')
-            ->when(! $manages, fn (Builder $query): Builder => $query->where('s.user_id', $request->user()->id));
+            ->whereIn('p.invoice_id', app(BillingAccess::class)->invoices($request->user())->select('invoices.id'));
     }
 
     private function summary(object $record): array
@@ -115,6 +113,7 @@ class PaymentController extends Controller
             }
             $invoice = DB::table('invoices')->where('id', $data['invoice_id'])->lockForUpdate()->first();
             abort_unless($invoice, 404);
+            abort_unless(app(BillingAccess::class)->invoices($request->user())->where('invoices.id', $invoice->id)->exists(), 403);
             abort_unless($invoiceAccess || ($subscription && ($subscriptionAccess || (int) $subscription->user_id === $request->user()->id)), 403);
             abort_if($renewal && ! $renewal->renewal_applied_at && $subscription?->status !== 'active', 422, 'This subscription is no longer eligible for renewal.');
             if ($subscription && DB::table('subscription_upgrades')->where('to_subscription_id', $subscription->id)->exists()) {

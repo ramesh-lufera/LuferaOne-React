@@ -8,7 +8,7 @@ class SaveInvoiceRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return $this->user() !== null && ($this->route('invoice') || in_array($this->user()->role, ['admin', 'super_admin'], true));
     }
 
     public function rules(): array

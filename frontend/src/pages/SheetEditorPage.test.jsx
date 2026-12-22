@@ -145,7 +145,7 @@ test('auto-saves the latest edits after typing stops and shows failures without 
 
 test('dragging reorders headers and cell formatting together and auto-saves, keeping Tasks fixed', async () => {
   const rows = [[{ value: '', rowId: 'task-a' }, { value: 'Alice', bold: true }, { value: 'Review' }, { value: '' }]];
-  api.mockResolvedValueOnce({ sheet: { id: 7, name: 'Tasks', version: 0, content: { rows } } })
+  api.mockResolvedValueOnce({ sheet: { id: 7, name: 'Tasks', version: 0, content: { rows, columnSettings: [{}, { type: 'text' }, { type: 'dropdown', options: ['Review', 'Done'] }, { type: 'number' }] } } })
     .mockResolvedValueOnce({ sheet: { id: 7, name: 'Tasks', version: 1 }, message: 'Order saved.' });
   render(<MemoryRouter initialEntries={['/sheet?id=7']}><SheetEditorPage /></MemoryRouter>);
   await screen.findByDisplayValue('Alice');
@@ -161,6 +161,7 @@ test('dragging reorders headers and cell formatting together and auto-saves, kee
   expect(content.headers).toEqual(['Tasks', 'Column Field 2', 'Column Field 1', 'Column Field 3']);
   expect(content.rows[0].map((cell) => cell.value)).toEqual(['', 'Review', 'Alice', '']);
   expect(content.rows[0][0].rowId).toBe('task-a');
+  expect(content.columnSettings).toEqual([{}, { type: 'dropdown', options: ['Review', 'Done'] }, { type: 'text' }, { type: 'number' }]);
 });
 test('dragging a header edge resizes its column and auto-saves the width with undo support', async () => {
   const previousPointerEvent = window.PointerEvent;
@@ -181,7 +182,7 @@ test('dragging a header edge resizes its column and auto-saves the width with un
     await screen.findByText(/All changes saved/, {}, { timeout: 3000 });
   expect(screen.queryByText('Width saved.')).not.toBeInTheDocument();
     const update = api.mock.calls.find(([, opts]) => opts?.method === 'PUT');
-    expect(JSON.parse(update[1].body).content.columnWidths).toEqual([180, 380, 260, 260]);
+    expect(JSON.parse(update[1].body).content.columnWidths).toEqual([120, 380, 260, 260]);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(column.style.width).toBe('300px');
     fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
@@ -298,4 +299,27 @@ test('strikethrough combines with underline and alignment icons apply alignment'
   fireEvent.click(strike);
   expect(target).toHaveStyle({ textDecoration: 'underline' });
   expect(strike).toHaveAttribute('aria-pressed', 'false');
+});
+
+
+test('File menu closes outside the menu, after an action, and with Escape', async () => {
+  api.mockResolvedValueOnce({ sheet: { id: 7, name: 'Tasks', version: 0, content: { rows: [Array.from({ length: 4 }, () => ({ value: '' }))] } } });
+  render(<MemoryRouter initialEntries={['/sheet?id=7']}><SheetEditorPage /></MemoryRouter>);
+  await screen.findByRole('button', { name: 'Save Sheet' });
+  const summary = screen.getByText('File', { selector: 'summary' });
+  const menu = summary.closest('details');
+  fireEvent.click(summary);
+  expect(menu).toHaveAttribute('open');
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Import', exact: true }));
+  expect(menu).toHaveAttribute('open');
+  fireEvent.pointerDown(screen.getByLabelText('Search sheet cells'));
+  expect(menu).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(menu).not.toHaveAttribute('open');
+  expect(summary).toHaveFocus();
+  fireEvent.click(summary);
+  fireEvent.click(screen.getByRole('button', { name: 'Import', exact: true }));
+  expect(menu).not.toHaveAttribute('open');
+  expect(await screen.findByLabelText('CSV or Excel file')).toBeInTheDocument();
 });
