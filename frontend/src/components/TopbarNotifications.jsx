@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import { useAccessUser } from '../helper/AccessContext';
 import { CART_CHECKOUT_SAVED_EVENT } from '../helper/shoppingCart';
 import AuthBrandingImage from './AuthBrandingImage';
+import SheetReminderNotifications from './SheetReminderNotifications';
 import './TopbarNotifications.css';
 
 function timeAgo(timestamp) {
@@ -22,6 +23,7 @@ function initials(name) {
 
 export default function TopbarNotifications() {
   const user = useAccessUser();
+  const [reminderCount, setReminderCount] = useState(0);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [unread, setUnread] = useState(0);
@@ -36,6 +38,7 @@ export default function TopbarNotifications() {
   const saving = useRef(new Set());
 
   const load = useCallback(async (before) => {
+    if (denied) return;
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -59,6 +62,7 @@ export default function TopbarNotifications() {
       if ([401, 403].includes(failure.status)) {
         setItems([]);
         setTotal(0);
+        setUnread(0);
         setDenied(true);
         return;
       }
@@ -66,10 +70,9 @@ export default function TopbarNotifications() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [denied]);
 
   useEffect(() => {
-    if (denied) return;
     const button = bell.current;
     const refresh = () => {
       if (!document.hidden && !button.classList.contains('show')) load();
@@ -122,7 +125,7 @@ export default function TopbarNotifications() {
     const observer = new IntersectionObserver(markVisible, { threshold: 0.5 });
     const observe = () => {
       observer.disconnect();
-      if (!document.hidden) container.querySelectorAll('.notification-row').forEach((row) => observer.observe(row));
+      if (!document.hidden) container.querySelectorAll('.notification-row:not([data-reminder])').forEach((row) => observer.observe(row));
     };
     observe();
     document.addEventListener('visibilitychange', observe);
@@ -131,8 +134,6 @@ export default function TopbarNotifications() {
       document.removeEventListener('visibilitychange', observe);
     };
   }, [open, loading, items, denied]);
-
-  if (denied) return null;
 
   function showMore() {
     load(items[items.length - 1].id);
@@ -145,14 +146,15 @@ export default function TopbarNotifications() {
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-primary-light" aria-hidden="true">
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" /><path d="M10 21h4" />
       </svg>
-      {unread > 0 && <span className="topbar-cart-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+      {unread + reminderCount > 0 && <span className="topbar-cart-count" aria-hidden="true">{unread + reminderCount > 99 ? '99+' : unread + reminderCount}</span>}
     </button>
     <div className="dropdown-menu to-top dropdown-menu-lg p-0">
       <div className="notification-heading m-16 py-12 px-16 radius-8 d-flex align-items-center justify-content-between">
         <h6 className="text-lg text-primary-light fw-semibold mb-0">Notifications</h6>
-        <span className="fw-semibold text-lg h-40-px rounded-circle bg-base d-flex justify-content-center align-items-center">{String(total).padStart(2, '0')}</span>
+        <span className="fw-semibold text-lg h-40-px rounded-circle bg-base d-flex justify-content-center align-items-center">{String(total + reminderCount).padStart(2, '0')}</span>
       </div>
       <div ref={list} className="notification-list overflow-y-auto scroll-sm pe-4" aria-live="polite">
+        <SheetReminderNotifications onCount={setReminderCount} open={open} />
         {items.map(({ id, type, buyer_name: name, profile_image_url: photo, created_at: created }) =>
           <Link key={id} data-id={id} className="notification-row" to="/subscriptions"
             onClick={() => { if (open) bell.current?.click(); }}>
@@ -173,7 +175,7 @@ export default function TopbarNotifications() {
             <time className="text-secondary-light text-sm" dateTime={created} title={new Date(created).toLocaleString()}>{timeAgo(created)}</time>
           </Link>)}
         {error && <div className="text-center py-12 text-sm" role="alert">Unable to load notifications.</div>}
-        {!items.length && !error && <div className="text-center py-12 text-sm text-secondary-light">{loading ? 'Loading…' : 'No notifications yet.'}</div>}
+        {!items.length && !reminderCount && !error && <div className="text-center py-12 text-sm text-secondary-light">{loading ? 'Loading…' : 'No notifications yet.'}</div>}
       </div>
       <div className="text-center py-12 px-16">
         <button type="button" className="notification-more fw-semibold text-md"

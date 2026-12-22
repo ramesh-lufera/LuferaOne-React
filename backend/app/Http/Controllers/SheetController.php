@@ -86,7 +86,7 @@ class SheetController extends Controller
             'content.rows.*.0.rowId' => ['sometimes', 'required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_-]+$/', 'distinct'],
             'content.rows.*.0.locked' => ['sometimes', 'boolean'],
             'content.rows.*.0.reminderAt' => ['sometimes', 'nullable', 'date'],
-            'content.rows.*.0.reminderTimezone' => ['sometimes', 'nullable', 'timezone'],
+            'content.rows.*.0.reminderTimezone' => ['sometimes', 'nullable', 'timezone:ALL_WITH_BC'],
             'content.rows.*.0.reminderEmail' => ['sometimes', 'nullable', 'email', 'max:254'],
             'content.rows.*.0.reminderNote' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'content.rows.*.*.value' => ['present', 'nullable', 'string', 'max:2000'],

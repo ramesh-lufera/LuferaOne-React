@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Bell } from '@phosphor-icons/react';
 import { api } from '../services/api';
 
-export default function SheetReminderNotifications({ onCount }) {
+export default function SheetReminderNotifications({ onCount, open = false }) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState('');
@@ -28,7 +28,7 @@ export default function SheetReminderNotifications({ onCount }) {
     const timer = window.setInterval(refresh, 30000);
     document.addEventListener('visibilitychange', refresh);
     return () => { controller.abort(); window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
-  }, [load]);
+  }, [load, open]);
   async function viewed(id) {
     try {
       await api('/sheets/reminder-notifications/viewed', {
