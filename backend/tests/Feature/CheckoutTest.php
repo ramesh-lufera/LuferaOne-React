@@ -2,10 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use App\Models\User;
+use App\Services\SignupEmail;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Mockery;
+use Mockery\MockInterface;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
+use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Tests\TestCase;
 
 class CheckoutTest extends TestCase
@@ -68,6 +78,186 @@ class CheckoutTest extends TestCase
             'city' => 'Chennai', 'state' => 'Tamil Nadu', 'postal_code' => '600001', 'country' => 'India'];
     }
 
+    private function configureCartBranding(): void
+    {
+        $this->travelTo('2030-02-10 12:00:00');
+        Storage::fake('local');
+        Storage::disk('local')->put('companies/logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOuUAAAAASUVORK5CYII='));
+        Company::factory()->create(['full_name' => 'Example Company', 'logo_path' => 'companies/logo.png']);
+        DB::table('theme_color_settings')->updateOrInsert(['id' => 1], ['palette_id' => 'custom', 'color' => '#198b8b', 'focus' => '#e0eeee', 'text' => '#ffffff']);
+        DB::table('currencies')->update(['active' => false]);
+        DB::table('currencies')->insert(['name' => 'Indian Rupee', 'code' => 'INR', 'symbol' => '₹', 'type' => 'Fiat', 'active' => true]);
+        config(['cors.allowed_origins' => ['https://app.example.test']]);
+    }
+
+    public function test_web_cart_sends_one_branded_purchase_confirmation_to_the_buyer_for_a_mixed_order_and_retry(): void
+    {
+        $this->configureCartBranding();
+        $this->package(price: '1128.82');
+        $this->product();
+        DB::table('products')->update(['duration_value' => 2, 'name' => 'Backup <Pro>']);
+        $buyer = User::factory()->create(['username' => 'buyer123']);
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'Bank Transfer']);
+        $payload['items'][] = ['kind' => 'products', 'filename' => 'backup', 'selected' => 0];
+        $headers = ['X-Checkout-Source' => 'web-cart', 'Origin' => 'https://untrusted.example.test'];
+
+        $this->actingAs($buyer, 'sanctum')->postJson('/api/checkout', $payload, $headers)->assertCreated();
+        $this->postJson('/api/checkout', $payload, $headers)->assertOk();
+
+        $this->assertDatabaseCount('checkout_requests', 1);
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first()->getOriginalMessage();
+        $this->assertCount(1, $message->getTo());
+        $this->assertSame($buyer->email, $message->getTo()[0]->getAddress());
+        $this->assertSame('Purchase Confirmation', $message->getSubject());
+        $html = $message->getHtmlBody();
+        foreach (['Hello <strong>buyer123</strong>,', 'hosting, Backup &lt;Pro&gt;', 'Receipt ID', '00000001', '1 Month, 2 Months', '₹1178.82',
+            'src="cid:', 'alt="Example Company"', 'background-color:#198b8b', '2030 Example Company', 'View My Orders', 'href="https://app.example.test/subscriptions"'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringNotContainsString('<Pro>', $html);
+        $this->assertStringContainsString('Total Price: ₹1178.82', $message->getTextBody());
+    }
+
+    public function test_web_cart_emails_the_selected_customer_for_each_distinct_purchase_with_addons(): void
+    {
+        $package = $this->package();
+        $product = $this->product();
+        DB::table('packages')->where('id', $package)->update(['addon_product_ids' => json_encode([$product])]);
+        $customer = User::factory()->create(['name' => 'Order Owner', 'username' => null]);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin, 'sanctum');
+        $payload = $this->cart(['customer_id' => $customer->id, 'billing' => $this->billing(), 'payment_method' => 'PayPal']);
+        $payload['items'][0]['addonIds'] = [$product];
+
+        for ($purchase = 0; $purchase < 2; $purchase++) {
+            $this->postJson('/api/checkout', $payload + ['request_key' => (string) Str::uuid()], ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+        }
+
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertCount(4, $messages);
+        $bySubject = $messages->groupBy(fn ($sent) => $sent->getOriginalMessage()->getSubject());
+        $this->assertCount(2, $bySubject['Purchase Confirmation']);
+        foreach ($bySubject['Purchase Confirmation'] as $sent) {
+            $message = $sent->getOriginalMessage();
+            $this->assertSame($customer->email, $message->getTo()[0]->getAddress());
+            $this->assertStringContainsString('Hello Order Owner,', $message->getTextBody());
+            $this->assertStringContainsString('Plan: hosting, Backup', $message->getTextBody());
+        }
+        $this->assertCount(2, $bySubject['Payment Request Email']);
+        foreach ($bySubject['Payment Request Email'] as $sent) {
+            $message = $sent->getOriginalMessage();
+            $this->assertSame($admin->email, $message->getTo()[0]->getAddress());
+            $this->assertStringContainsString('User Order Owner ('.$customer->email.')', $message->getTextBody());
+            $this->assertStringContainsString('Plan: hosting, Backup', $message->getTextBody());
+        }
+    }
+
+    public function test_web_cart_emails_each_administrator_one_private_payment_request_after_a_successful_save(): void
+    {
+        $this->configureCartBranding();
+        $tax = DB::table('taxes')->insertGetId(['name' => 'GST', 'rate' => 18, 'type' => 'exclusive']);
+        $this->package(price: '999.00', taxId: $tax);
+        $buyer = User::factory()->create(['username' => 'info', 'email' => 'info@example.test']);
+        User::factory()->create(['role' => 'user']);
+        $admin = User::factory()->create(['role' => 'admin', 'username' => 'firstadmin']);
+        $superAdmin = User::factory()->create(['role' => 'super_admin', 'username' => 'secondadmin']);
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'Bank Transfer']);
+        $headers = ['X-Checkout-Source' => 'web-cart', 'Origin' => 'https://untrusted.example.test'];
+
+        $this->actingAs($buyer, 'sanctum')->postJson('/api/checkout', $payload, $headers)->assertCreated();
+        $this->postJson('/api/checkout', $payload, $headers)->assertOk();
+
+        $this->assertDatabaseCount('checkout_requests', 1);
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertCount(3, $messages);
+        $byAddress = $messages->keyBy(fn ($sent) => $sent->getOriginalMessage()->getTo()[0]->getAddress());
+        $this->assertSame('Purchase Confirmation', $byAddress[$buyer->email]->getOriginalMessage()->getSubject());
+        foreach ([$admin, $superAdmin] as $recipient) {
+            $message = $byAddress[$recipient->email]->getOriginalMessage();
+            $this->assertSame('Payment Request Email', $message->getSubject());
+            $this->assertCount(1, $message->getTo());
+            $this->assertSame([], $message->getCc());
+            $this->assertSame([], $message->getBcc());
+            $html = $message->getHtmlBody();
+            foreach (['Hello <strong>'.$recipient->username.'</strong>,', 'User <strong>info</strong>', 'href="mailto:info@example.test"',
+                'has sent a payment request. Order details are below:', 'hosting', '00000001', '1 Month', '₹999<', '₹179.82', '₹1178.82',
+                'Review Payment Request', 'href="https://app.example.test/subscriptions"', 'src="cid:', 'background-color:#198b8b',
+                '2030 Example Company', 'because a user submitted a payment request.'] as $expected) {
+                $this->assertStringContainsString($expected, $html);
+            }
+            $this->assertStringNotContainsString('customer@example.com', $html);
+            $this->assertStringNotContainsString('View My Orders', $html);
+            $this->assertStringContainsString('GST: ₹179.82', $message->getTextBody());
+        }
+    }
+
+    public function test_failed_admin_delivery_does_not_block_other_recipients_or_duplicate_the_order(): void
+    {
+        $this->product();
+        $buyer = User::factory()->create();
+        $failed = User::factory()->create(['role' => 'admin']);
+        $other = User::factory()->create(['role' => 'super_admin']);
+        Event::listen(MessageSending::class, function (MessageSending $event) use ($failed): void {
+            if ($event->message->getTo()[0]->getAddress() === $failed->email) {
+                throw new \RuntimeException('Mailbox unavailable');
+            }
+        });
+        $payload = $this->cart(['items' => [['kind' => 'products', 'filename' => 'backup', 'selected' => 0]],
+            'request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'PayPal']);
+
+        $this->actingAs($buyer, 'sanctum')->postJson('/api/checkout', $payload, ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+
+        $this->assertDatabaseCount('checkout_requests', 1);
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertEqualsCanonicalizing([$buyer->email, $other->email], $messages->map(fn ($sent) => $sent->getOriginalMessage()->getTo()[0]->getAddress())->all());
+    }
+
+    public function test_web_cart_requires_starttls_with_the_configured_certificate_bundle_before_sending(): void
+    {
+        $this->package();
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'Direct Pay']);
+        config(['mail.mailers.smtp.username' => 'sender@example.test', 'mail.mailers.smtp.password' => 'test-password',
+            'mail.cart_smtp_ca_bundle' => '/local/cart-ca.pem']);
+        $stream = new SocketStream;
+        $transport = Mockery::mock(SmtpTransport::class);
+        $transport->shouldReceive('getStream')->andReturn($stream);
+        $transport->shouldReceive('start')->once()->ordered()->andReturnUsing(function () use ($stream): void {
+            $this->assertSame('/local/cart-ca.pem', $stream->getStreamOptions()['ssl']['cafile']);
+        });
+        $transport->shouldReceive('send')->once()->ordered()->andReturnNull();
+        $settings = [];
+        Mail::extend('smtp', function (array $config) use ($transport, &$settings): SmtpTransport {
+            $settings = $config;
+
+            return $transport;
+        });
+
+        $this->postJson('/api/checkout', $payload, ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+
+        $this->assertSame('smtp', $settings['scheme']);
+        $this->assertSame(587, $settings['port']);
+        $this->assertTrue($settings['require_tls']);
+        $this->assertDatabaseCount('checkout_requests', 1);
+    }
+
+    public function test_web_cart_preserves_the_order_when_purchase_confirmation_fails(): void
+    {
+        $this->package();
+        $this->actingAs(User::factory()->create(), 'sanctum');
+        $this->partialMock(SignupEmail::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('signupMailer')->once()->andThrow(new \RuntimeException('Mail unavailable'));
+        });
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'Direct Pay']);
+
+        $this->postJson('/api/checkout', $payload, ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+
+        $this->assertDatabaseHas('checkout_requests', ['request_key' => $payload['request_key']]);
+        $this->assertDatabaseCount('subscriptions', 1);
+    }
+
     public function test_web_cart_notifies_each_administrator_once_for_a_successful_mixed_purchase(): void
     {
         $this->package();
@@ -104,9 +294,12 @@ class CheckoutTest extends TestCase
         $this->postJson('/api/checkout/draft', $this->cart(), $headers)->assertOk();
         $this->postJson('/api/checkout/quote', $this->cart(), $headers)->assertOk();
         $this->postJson('/api/checkout', array_replace($payload, ['billing' => []]), $headers)->assertUnprocessable();
+        $this->postJson('/api/checkout', $payload + ['resume_subscription_id' => 999], $headers)->assertUnprocessable();
         $this->postJson('/api/checkout', $payload)->assertCreated();
+        $this->postJson('/api/checkout', $payload, $headers)->assertOk();
 
         $this->assertDatabaseCount('checkout_notifications', 0);
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
     }
 
     public function test_administrators_can_load_older_notifications_after_the_five_latest_requests(): void
@@ -157,15 +350,56 @@ class CheckoutTest extends TestCase
             ->assertJsonCount(2, 'notifications');
     }
 
-    public function test_checkout_notifications_return_401_for_guests_and_403_for_non_administrators(): void
+    public function test_pending_plan_approval_notifies_only_the_owner_once_per_subscription(): void
+    {
+        $this->package();
+        $this->product();
+        $buyer = User::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'Bank Transfer']);
+        $payload['items'][] = ['kind' => 'products', 'filename' => 'backup', 'selected' => 0];
+        $this->actingAs($buyer, 'sanctum')->postJson('/api/checkout', $payload, ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+        $plans = DB::table('subscriptions')->orderBy('id')->pluck('id');
+        $headers = ['X-Approval-Source' => 'web-pending-plans'];
+        $path = '/api/checkout/notifications';
+        $this->patchJson('/api/subscriptions/'.$plans[0], ['action' => 'approve'], $headers)->assertForbidden();
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 0);
+
+        $this->actingAs($admin, 'sanctum');
+        foreach ([$plans[0], $plans[0], $plans[1]] as $plan) {
+            $this->patchJson('/api/subscriptions/'.$plan, ['action' => 'approve'], $headers)->assertOk();
+        }
+
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 1)->assertJsonPath('notifications.0.type', 'payment_request');
+        $this->actingAs(User::factory()->create(), 'sanctum')->getJson($path)->assertOk()->assertJsonPath('total', 0);
+        $alerts = $this->actingAs($buyer, 'sanctum')->getJson($path)->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonPath('notifications.0.type', 'payment_approved')->assertJsonPath('notifications.1.type', 'payment_approved')
+            ->assertJsonMissingPath('notifications.0.buyer_name');
+        $this->postJson($path.'/viewed', ['ids' => [$alerts->json('notifications.0.id')]])->assertOk();
+        $this->getJson($path)->assertOk()->assertJsonPath('total', 1);
+    }
+
+    public function test_checkout_notifications_return_401_for_guests(): void
     {
         $this->getJson('/api/checkout/notifications')->assertUnauthorized();
         $this->postJson('/api/checkout/notifications/viewed', ['ids' => [1]])->assertUnauthorized();
+    }
+
+    public function test_non_administrators_cannot_read_or_mark_payment_requests_viewed(): void
+    {
+        $this->package();
+        $admin = User::factory()->create(['role' => 'admin']);
+        $payload = $this->cart(['request_key' => (string) Str::uuid(), 'billing' => $this->billing(), 'payment_method' => 'PayPal']);
+        $this->actingAs(User::factory()->create(), 'sanctum')->postJson('/api/checkout', $payload, ['X-Checkout-Source' => 'web-cart'])->assertCreated();
+        $id = DB::table('checkout_notifications')->where('recipient_id', $admin->id)->value('id');
+
         foreach (['user', 'auditor'] as $role) {
-            $this->actingAs(User::factory()->create(['role' => $role]), 'sanctum')
-                ->getJson('/api/checkout/notifications')->assertForbidden();
-            $this->postJson('/api/checkout/notifications/viewed', ['ids' => [1]])->assertForbidden();
+            $admin->role = $role;
+            $admin->save();
+            $this->actingAs($admin, 'sanctum')->getJson('/api/checkout/notifications')->assertOk()->assertJsonCount(0, 'notifications');
+            $this->postJson('/api/checkout/notifications/viewed', ['ids' => [$id]])->assertOk();
         }
+        $this->assertDatabaseHas('checkout_notifications', ['id' => $id, 'viewed_at' => null]);
     }
 
     public function test_checkout_requires_sign_in_but_not_settings_permissions(): void

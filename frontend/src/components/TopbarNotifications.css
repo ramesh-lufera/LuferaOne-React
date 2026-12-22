@@ -18,6 +18,7 @@
 }
 .topbar-notifications .notification-row {
   display: grid;
+  text-decoration: none;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
@@ -26,6 +27,9 @@
 }
 .topbar-notifications .notification-row:nth-child(even) {
   background: var(--neutral-50);
+}
+.topbar-notifications .notification-row:is(:hover, :focus-visible) {
+  background: var(--module-theme-focus, var(--primary-50));
 }
 .topbar-notifications .notification-avatar {
   display: grid;
@@ -62,3 +66,4 @@
     padding: 12px;
   }
 }
+.sheet-reminder-notification-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }

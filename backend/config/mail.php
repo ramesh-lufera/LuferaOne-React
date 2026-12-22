@@ -16,6 +16,8 @@ return [
 
     'default' => env('MAIL_MAILER', 'log'),
 
+    'cart_smtp_ca_bundle' => env('CART_SMTP_CA_BUNDLE'),
+
     /*
     |--------------------------------------------------------------------------
     | Mailer Configurations
