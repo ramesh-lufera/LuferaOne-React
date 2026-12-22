@@ -28,18 +28,26 @@ export async function apiRequest<T>(
   const { token, headers, baseUrl = apiUrlForToken(token), ...requestOptions } = options;
   if (!baseUrl) throw new Error('EXPO_PUBLIC_API_URL is missing.');
 
-  const response = await fetch(`${baseUrl}${endpoint}`, {
-    ...requestOptions,
-    headers: {
-      Accept: 'application/json',
-      ...(typeof FormData !== 'undefined' && requestOptions.body instanceof FormData
-        ? {} : { 'Content-Type': 'application/json' }),
-      ...(token
-        ? { Authorization: `Bearer ${token}` }
-        : {}),
-      ...headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${endpoint}`, {
+      ...requestOptions,
+      headers: {
+        Accept: 'application/json',
+        ...(typeof FormData !== 'undefined' && requestOptions.body instanceof FormData
+          ? {} : { 'Content-Type': 'application/json' }),
+        ...(token
+          ? { Authorization: `Bearer ${token}` }
+          : {}),
+        ...headers,
+      },
+    });
+  } catch (error) {
+    if (requestOptions.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      throw error;
+    }
+    throw new Error(`Unable to connect to the server at ${baseUrl}. Check your connection and make sure the API server is running. For local development, use your computer’s LAN address and connect both devices to the same network.`);
+  }
 
   const responseText = await response.text();
 

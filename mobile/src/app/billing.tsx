@@ -1,8 +1,8 @@
 import { type AppColors, useAppStyles, useAppColors } from '@/hooks/use-app-colors';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import { listBillingDownloads, openBillingDownload, printBillingDownload, shareB
 import { exportInvoices, inlineLogos, printBillingHtml } from '../../services/invoiceExport';
 import { exportPaymentReceipt, loadPaymentReceipt, printPaymentReceipt } from '../../services/paymentReceipt';
 import InvoicePreview from '@/components/invoice-preview';
+import { canCreateInvoice } from '../../services/invoiceForm';
 import { subscriptionDate } from '../../services/subscriptions';
 
 type Tab = 'Invoices' | 'Payments';
@@ -22,6 +23,7 @@ export default function BillingScreen() {
   const styles = useAppStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab | 'Downloads'>('Invoices');
+  const { user } = useCurrentUser();
   return <View style={styles.screen}>
     <StatusBar style={theme.status} />
     <View style={[styles.header, { paddingTop: insets.top + 14, paddingLeft: insets.left + 10, paddingRight: insets.right + 18 }]}>
@@ -29,6 +31,7 @@ export default function BillingScreen() {
       <Text accessibilityRole="header" style={styles.title}>Billing &amp; Invoices</Text>
     </View>
     <View style={[styles.body, { paddingLeft: insets.left + 20, paddingRight: insets.right + 20, paddingBottom: insets.bottom + 18 }]}>
+      {tab === 'Invoices' && canCreateInvoice(user?.role) && <Pressable accessibilityRole="button" onPress={() => router.push('/invoice-create')} style={[styles.downloadButton, { marginBottom: 12 }]}><Text style={styles.downloadText}>Create invoice</Text></Pressable>}
       <View accessibilityRole="tablist" style={styles.tabs}>
         {(['Invoices', 'Payments', 'Downloads'] as const).map((item) => <Pressable accessibilityRole="tab" accessibilityState={{ selected: item === tab }} key={item} onPress={() => setTab(item)} style={[styles.tab, item === tab && styles.selectedTab]}><Text style={[styles.tabText, item === tab && styles.selectedText]}>{item}</Text></Pressable>)}
       </View>
@@ -59,7 +62,8 @@ function BillingContent({ tab }: { tab: Tab }) {
   const loadingRef = useRef(false);
   useEffect(() => () => downloadRequest.current?.abort(), []);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    void retry;
     const controller = new AbortController();
     setLoading(true); loadingRef.current = true; setError('');
     Promise.all([
@@ -74,7 +78,7 @@ function BillingContent({ tab }: { tab: Tab }) {
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message || 'Unable to load billing records.'); })
       .finally(() => { if (!controller.signal.aborted) { setLoading(false); loadingRef.current = false; } });
     return () => controller.abort();
-  }, [tab, page, retry]);
+  }, [tab, page, retry]));
 
   async function download(invoice?: Invoice, printing = false) {
     if (!currency || downloadRequest.current) return;

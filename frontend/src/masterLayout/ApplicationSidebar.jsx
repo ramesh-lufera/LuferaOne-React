@@ -5,7 +5,7 @@ import { Icon } from '@iconify/react/dist/iconify.js';
 import AccessNavigation from '../components/AccessNavigation';
 import AuthBrandingImage from '../components/AuthBrandingImage';
 import { useAccessUser } from '../helper/AccessContext';
-import { selectedCategoryModules } from '../helper/moduleAccess';
+import { canAccessPath, selectedCategoryModules } from '../helper/moduleAccess';
 import useCompanyBranding from '../helper/useCompanyBranding';
 import { categoriesChangedEvent, listSidebarCategories } from '../pages/categories/categories';
 import './Sidebar.css';
@@ -57,10 +57,12 @@ function SidebarCategories() {
 
 export default function ApplicationSidebar({ sidebarActive, mobileMenu, onClose, onLogout }) {
   const user = useAccessUser();
+  const visibleGroups = groups.filter(({ label, items }) => (user?.role !== 'user' || label === 'Billing')
+    && items.some(({ path, pending }) => canAccessPath(user, pending ? '/404' : path)));
   const categoryScope = ['admin', 'super_admin'].includes(user?.role) ? '*' : selectedCategoryModules(user).join(',');
   const images = useCompanyBranding();
   const { pathname } = useLocation();
-  const activeGroup = groups.find(({ items }) => items.some(({ path, pending }) => !pending && path === pathname))?.label;
+  const activeGroup = visibleGroups.find(({ items }) => items.some(({ path, pending }) => !pending && path === pathname))?.label;
   const [menu, setMenu] = useState({ pathname, group: activeGroup });
   const expanded = menu.pathname === pathname ? menu.group : activeGroup;
   return <aside className={`sidebar application-sidebar${sidebarActive ? ' active' : mobileMenu ? ' sidebar-open' : ''}`}>
@@ -74,7 +76,7 @@ export default function ApplicationSidebar({ sidebarActive, mobileMenu, onClose,
       <AccessNavigation><li className="sidebar-dashboard"><NavLink to="/" end className={activeClass}><Icon icon="solar:home-smile-angle-outline" className="menu-icon" /><span>Dashboard</span></NavLink></li></AccessNavigation>
       {categoryScope && <SidebarCategories key={categoryScope} />}
       {user && <>
-        {groups.map(({ label, icon, items }, index) => <AccessNavigation key={label}>
+        {visibleGroups.map(({ label, icon, items }, index) => <AccessNavigation key={label}>
           <li className={`dropdown${index === 0 ? ' sidebar-bottom-start' : ''}${expanded === label ? ' open' : ''}`}>
             <Link to="#" role="button" aria-expanded={expanded === label} aria-controls={`sidebar-${label.toLowerCase()}`} onClick={(event) => { event.preventDefault(); setMenu({ pathname, group: expanded === label ? null : label }); }}><Icon icon={icon} className="menu-icon" /><span>{label}</span></Link>
             <ul className="sidebar-submenu" id={`sidebar-${label.toLowerCase()}`}>

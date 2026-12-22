@@ -3,16 +3,18 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { m, MarketButton, MarketHeader, MarketImage, teal } from '@/components/marketplace/ui';
+import { useMarketTheme, MarketButton, MarketHeader, MarketImage } from '@/components/marketplace/ui';
 import { enquireMarket, useMarketData, useMarketPurchase } from '@/hooks/use-marketplace';
 import { marketMoney, termLabel, type MarketItem } from '../../services/marketplace';
 
 export default function MarketplaceItemScreen() {
+  const { m } = useMarketTheme();
   const { kind, slug } = useLocalSearchParams<{ kind: string; slug: string }>();
   const valid = (kind === 'packages' || kind === 'products') && /^[a-z0-9-]+$/.test(slug || '');
   return valid ? <ItemContent key={`${kind}/${slug}`} kind={kind as 'products' | 'packages'} slug={slug} /> : <View style={m.screen}><MarketHeader title="Item unavailable" /><View style={m.state}><Text style={m.error}>This catalogue link is invalid.</Text><MarketButton label="Explore marketplace" onPress={() => router.replace('/marketplace')} /></View></View>;
 }
 function ItemContent({ kind, slug }: { kind: 'products' | 'packages'; slug: string }) {
+  const { m, teal, theme } = useMarketTheme();
   const insets = useSafeAreaInsets();
   const { data, loading, error, auth, currency, currencyError, retry } = useMarketData<{ package?: MarketItem; product?: MarketItem }>(`/external/${kind}/${slug}`);
   const item = kind === 'packages' ? data?.package : data?.product;
@@ -24,11 +26,11 @@ function ItemContent({ kind, slug }: { kind: 'products' | 'packages'; slug: stri
   const terms = item?.durations || [];
   const term = terms[selected];
   const images = [item?.product_image_url || item?.package_image_url || item?.breadcrumb_image_url, ...(item?.gallery_image_urls || [])].filter((uri): uri is string => !!uri);
-  return <View style={m.screen}><StatusBar style="dark" /><MarketHeader title={item?.name || 'A closer look'} />
+  return <View style={m.screen}><StatusBar style={theme.accent ? theme.status : "dark"} /><MarketHeader title={item?.name || 'A closer look'} />
     <ScrollView refreshControl={<RefreshControl refreshing={loading} onRefresh={retry} tintColor={teal} />} contentContainerStyle={{ paddingTop: 8, paddingLeft: insets.left + 22, paddingRight: insets.right + 22, paddingBottom: 28, gap: 23 }}>
       {loading ? <ActivityIndicator color={teal} /> : error || !item ? <View style={m.state}><Text accessibilityRole="alert" style={m.error}>{error || 'This item is unavailable.'}</Text><MarketButton label={auth ? 'Sign in to explore' : 'Try again'} onPress={auth ? () => router.push({ pathname: '/sign-in', params: { returnTo: 'marketplace' } }) : retry} /></View> : <>
         <MarketImage uri={images[imageIndex] || images[0]} style={{ height: 245, borderRadius: 28 }} />
-        {images.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>{images.map((image, index) => <Pressable key={image} accessibilityRole="button" accessibilityLabel={`View image ${index + 1}`} accessibilityState={{ selected: imageIndex === index }} onPress={() => setImageIndex(index)} style={{ borderWidth: 2, borderColor: imageIndex === index ? teal : 'transparent', borderRadius: 16, padding: 3 }}><MarketImage uri={image} style={{ width: 70, height: 64, borderRadius: 11 }} /></Pressable>)}</ScrollView>}
+        {images.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>{images.map((image, index) => <Pressable key={image} accessibilityRole="button" accessibilityLabel={`View image ${index + 1}`} accessibilityState={{ selected: imageIndex === index }} onPress={() => setImageIndex(index)} style={{ borderWidth: 2, borderColor: imageIndex === index ? theme.accent ?? teal : 'transparent', borderRadius: 16, padding: 3 }}><MarketImage uri={image} style={{ width: 70, height: 64, borderRadius: 11 }} /></Pressable>)}</ScrollView>}
         <View style={{ gap: 10 }}><Text style={m.eyebrow}>{item.category_name || (kind === 'packages' ? 'YOUR NEXT CHAPTER' : 'A BETTER WAY TO WORK')}</Text><Text accessibilityRole="header" style={m.title}>{item.title || item.name}</Text>{!!item.subtitle && <Text style={m.copy}>{item.subtitle}</Text>}{!!item.short_description && <Text style={m.copy}>{item.short_description}</Text>}</View>
         <View style={m.card}>
           <Text style={m.eyebrow}>{kind === 'packages' ? 'MAKE IT YOUR PLAN' : 'YOUR INVESTMENT'}</Text>
@@ -39,8 +41,8 @@ function ItemContent({ kind, slug }: { kind: 'products' | 'packages'; slug: stri
             {!terms.length && <Text style={m.copy}>No purchase options are currently available.</Text>}
           </>}
         </View>
-        {!!item.addon_products?.length && <View style={{ gap: 13 }}><Text style={m.heading}>A little extra power.</Text><Text style={m.copy}>Optional add-ons for your setup.</Text>{item.addon_products.map(addon => <Pressable key={addon.id} accessibilityRole="checkbox" accessibilityState={{ checked: addons.includes(addon.id) }} disabled={busy || addon.pricing_locked} onPress={() => setAddons(ids => ids.includes(addon.id) ? ids.filter(id => id !== addon.id) : [...ids, addon.id])} style={[m.card, m.row, addons.includes(addon.id) && { borderColor: teal, backgroundColor: '#eaf3e5' }]}><Text style={{ color: teal, fontSize: 24 }}>{addons.includes(addon.id) ? '☑' : '□'}</Text><View style={{ flex: 1, gap: 4 }}><Text style={m.chipText}>{addon.name}</Text><Text style={m.copy}>{addon.duration_value} {addon.duration_unit}</Text><Text style={m.chipText}>{addon.pricing_locked ? 'Sign in for pricing' : marketMoney(addon.total_amount ?? addon.price, currency)}</Text></View></Pressable>)}</View>}
-        <View accessibilityRole="tablist" style={[m.row, { borderBottomWidth: 1, borderColor: '#dbe3d5', gap: 24 }]}>{(['Overview', 'Features'] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: value === tab }} onPress={() => setTab(value)} style={{ minHeight: 50, justifyContent: 'center', borderBottomWidth: 2, borderColor: tab === value ? teal : 'transparent' }}><Text style={[m.chipText, { color: tab === value ? teal : '#687a72' }]}>{value}</Text></Pressable>)}</View>
+        {!!item.addon_products?.length && <View style={{ gap: 13 }}><Text style={m.heading}>A little extra power.</Text><Text style={m.copy}>Optional add-ons for your setup.</Text>{item.addon_products.map(addon => <Pressable key={addon.id} accessibilityRole="checkbox" accessibilityState={{ checked: addons.includes(addon.id) }} disabled={busy || addon.pricing_locked} onPress={() => setAddons(ids => ids.includes(addon.id) ? ids.filter(id => id !== addon.id) : [...ids, addon.id])} style={[m.card, m.row, addons.includes(addon.id) && { borderColor: theme.accent ?? teal, backgroundColor: theme.focus ?? '#eaf3e5' }]}><Text style={{ color: teal, fontSize: 24 }}>{addons.includes(addon.id) ? '☑' : '□'}</Text><View style={{ flex: 1, gap: 4 }}><Text style={m.chipText}>{addon.name}</Text><Text style={m.copy}>{addon.duration_value} {addon.duration_unit}</Text><Text style={m.chipText}>{addon.pricing_locked ? 'Sign in for pricing' : marketMoney(addon.total_amount ?? addon.price, currency)}</Text></View></Pressable>)}</View>}
+        <View accessibilityRole="tablist" style={[m.row, { borderBottomWidth: 1, borderColor: '#dbe3d5', gap: 24 }]}>{(['Overview', 'Features'] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: value === tab }} onPress={() => setTab(value)} style={{ minHeight: 50, justifyContent: 'center', borderBottomWidth: 2, borderColor: tab === value ? theme.accent ?? teal : 'transparent' }}><Text style={[m.chipText, { color: tab === value ? teal : '#687a72' }]}>{value}</Text></Pressable>)}</View>
         {tab === 'Overview' ? <View style={{ gap: 14 }}><Text style={m.copy}>{item.description || 'Contact our team to learn more about this offering.'}</Text>{!!item.tags && <Text style={m.eyebrow}>{item.tags}</Text>}</View> : <View style={{ gap: 20 }}>{[['Included', item.inclusions || []], ['Not included', item.exclusions || []]].map(([label, entries]) => <View key={label as string} style={{ gap: 10 }}><Text style={m.heading}>{label as string}</Text>{(entries as string[]).length ? (entries as string[]).map((text, index) => <Text key={index} style={m.copy}>{label === 'Included' ? '✓' : '×'}  {text}</Text>) : <Text style={m.copy}>None listed.</Text>}</View>)}</View>}
         <MarketButton secondary label="Have a question? Enquire now" onPress={() => void enquireMarket(`${item.name}${term ? ` (${termLabel(term)})` : ''}`)} />
       </>}

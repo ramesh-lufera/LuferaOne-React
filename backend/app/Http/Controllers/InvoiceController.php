@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveInvoiceRequest;
 use App\Models\Company;
+use App\Services\BillingAccess;
 use App\Services\InvoiceNumbering;
 use App\Services\RoleAccess;
 use App\Services\SignupEmail;
@@ -24,7 +25,7 @@ class InvoiceController extends Controller
     {
         $data = $request->validate(['search' => ['nullable', 'string', 'max:255'], 'page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', Rule::in([10, 20, 50])]]);
         $search = $data['search'] ?? '';
-        $invoices = DB::table('invoices')->select('id', 'invoice_number', 'customer_name', 'issued_on', 'due_on', 'total_cents')
+        $invoices = app(BillingAccess::class)->invoices($request->user())->select('id', 'invoice_number', 'customer_name', 'issued_on', 'due_on', 'total_cents')
             ->selectSub(DB::table('subscriptions')->select('name')->whereColumn('invoice_id', 'invoices.id')->orderBy('id')->limit(1), 'plan_name')
             ->where(function ($query) use ($search): void {
                 $query->where('invoice_number', 'like', '%'.$search.'%')->orWhere('customer_name', 'like', '%'.$search.'%')
@@ -33,11 +34,12 @@ class InvoiceController extends Controller
                     });
             })->orderByDesc('id')->paginate($data['per_page'] ?? 10);
 
-        return response()->json($invoices);
+        return response()->json($invoices)->header('Cache-Control', 'private, no-store');
     }
 
-    public function nextNumber(InvoiceNumbering $numbering): JsonResponse
+    public function nextNumber(Request $request, InvoiceNumbering $numbering): JsonResponse
     {
+        abort_unless(in_array($request->user()->role, ['admin', 'super_admin'], true), 403);
         $settings = DB::table('invoice_settings')->where('id', 1)->firstOrFail();
 
         return response()->json([
@@ -56,18 +58,13 @@ class InvoiceController extends Controller
 
     public function show(Request $request, int $invoice): JsonResponse
     {
-        return response()->json(['invoice' => $this->accessibleInvoice($request, $invoice)]);
+        return response()->json(['invoice' => $this->accessibleInvoice($request, $invoice)])->header('Cache-Control', 'private, no-store');
     }
 
     /** @return array<string, mixed> */
     private function accessibleInvoice(Request $request, int $invoice): array
     {
-        $invoiceAccess = app(RoleAccess::class)->allows($request->user(), 'invoices');
-        $admin = app(RoleAccess::class)->allows($request->user(), 'subscriptions');
-        $owns = DB::table('subscriptions')->where('invoice_id', $invoice)->where('user_id', $request->user()->id)->exists();
-        abort_unless($invoiceAccess || $admin || $owns, 404);
-
-        return $this->data(DB::table('invoices')->where('id', $invoice)->firstOrFail());
+        return $this->data(app(BillingAccess::class)->invoices($request->user())->where('invoices.id', $invoice)->firstOrFail());
     }
 
     public function send(Request $request, int $invoice, SignupEmail $email): JsonResponse
@@ -136,7 +133,7 @@ class InvoiceController extends Controller
     public function update(SaveInvoiceRequest $request, int $invoice, InvoiceNumbering $numbering): JsonResponse
     {
         $record = DB::transaction(function () use ($request, $invoice, $numbering): object {
-            DB::table('invoices')->where('id', $invoice)->lockForUpdate()->firstOrFail();
+            app(BillingAccess::class)->invoices($request->user())->where('invoices.id', $invoice)->lockForUpdate()->firstOrFail();
             DB::table('invoices')->where('id', $invoice)->update([
                 ...$numbering->invoiceFields($request->validated()),
                 'updated_by' => $request->user()->id, 'updated_at' => now(),

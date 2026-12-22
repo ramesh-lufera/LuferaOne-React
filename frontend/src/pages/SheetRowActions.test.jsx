@@ -84,12 +84,15 @@ test('reminder menu saves its time and note with the stable row id', async () =>
   const date = new Date(Date.now() + 86400000);
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   fireEvent.change(screen.getByLabelText('Date and time'), { target: { value: local } });
+  fireEvent.change(screen.getByLabelText('Send reminder to (email)'), { target: { value: 'reminders@example.com' } });
   fireEvent.change(screen.getByLabelText('Reminder note'), { target: { value: 'Review Alpha' } });
   api.mockResolvedValueOnce({ sheet: { id: 7, name: 'Tasks', version: 1 }, message: 'Sheet saved successfully.' });
   fireEvent.click(screen.getByRole('button', { name: 'Save reminder' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   const request = api.mock.calls.find(([, options]) => options?.method === 'PUT');
   const task = JSON.parse(request[1].body).content.rows[0][0];
+  expect(task.reminderEmail).toBe('reminders@example.com');
+  expect(task.reminderTimezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   expect(task.rowId).toBe('a'); expect(task.reminderNote).toBe('Review Alpha'); expect(task.reminderAt).toBe(new Date(local).toISOString());
 });
 

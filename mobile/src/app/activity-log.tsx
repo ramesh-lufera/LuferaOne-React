@@ -72,43 +72,45 @@ export default function ActivityLogScreen() {
   const button = (label: string, onPress: () => void, disabled = false) => <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.button, (pressed || disabled) && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
 
   return <View style={styles.screen}>
-    <StatusBar style="dark" />
-    <View style={[styles.header, { paddingTop: insets.top + 12, paddingLeft: insets.left + 18, paddingRight: insets.right + 18 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back to More" onPress={() => router.canGoBack() ? router.back() : router.replace('/more')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor="#263d49" /></Pressable>
+    <StatusBar style={theme.status} />
+    <View style={[styles.header, { paddingTop: insets.top + 14, paddingLeft: insets.left + 10, paddingRight: insets.right + 18 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Back to More" onPress={() => router.canGoBack() ? router.back() : router.replace('/more')} style={styles.back}><SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor={theme.onMain} /></Pressable>
       <Text accessibilityRole="header" style={styles.title}>Activity Log</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={showFilters ? 'Hide search and filters' : 'Show search and filters'} accessibilityState={{ expanded: showFilters }} onPress={() => { setDraft({ ...filters }); setValidation(''); setShowFilters(true); }} style={styles.back}>
-        <SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={25} tintColor={theme.main} />
+        <SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={25} tintColor={theme.onMain} />
         {activeCount > 0 && <View style={styles.filterDot} />}
       </Pressable>
     </View>
-    <FlatList data={result?.data ?? []} keyExtractor={item => String(item.id)} contentContainerStyle={[styles.content, { paddingLeft: insets.left + 18, paddingRight: insets.right + 18, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled"
-      refreshing={loading} onRefresh={() => setRevision(value => value + 1)}
-      ListHeaderComponent={<View style={styles.toolbar}>
-        {error ? <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>{button('Try again', () => setRevision(value => value + 1))}</View> : null}
-      </View>}
-      ListEmptyComponent={<View style={styles.empty}>{loading ? <><ActivityIndicator color={theme.main} /><Text style={styles.muted}>Loading activities…</Text></> : <Text style={styles.muted}>{error ? 'Activity logs unavailable.' : 'No activities match your filters.'}</Text>}</View>}
-      renderItem={({ item, index }) => {
-        const date = item.date || item.date_time.slice(0, 11);
-        const previous = result?.data[index - 1];
-        const beginsDay = !previous || (previous.date || previous.date_time.slice(0, 11)) !== date;
-        return <View>
-          {beginsDay && <View style={styles.dateHeading}><Text accessibilityRole="header" style={styles.dateLabel}>{date}</Text><View style={styles.dateRule} /></View>}
-          <View style={styles.historyItem}>
-            <View accessibilityLabel={`${item.module} module`} style={styles.moduleAvatar}><Text style={styles.moduleInitial}>{item.module.trim().charAt(0).toLocaleUpperCase() || '?'}</Text></View>
-            <View style={styles.record}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`View details: ${item.action}, ${item.module}`} onPress={() => router.push({ pathname: '/activity-log-details', params: { record: JSON.stringify(item), timezone: result?.timezone || choices.timezone } })} style={({ pressed }) => [styles.recordSummary, pressed && styles.disabled]}>
-                <View style={styles.summaryCopy}>
-                  <Text numberOfLines={1} style={styles.action}>{item.action}</Text>
-                  <Text numberOfLines={1} style={styles.description}>{item.description}</Text>
-                </View>
-                <View style={styles.expandButton}><SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={23} tintColor="#647681" /></View>
-              </Pressable>
+    <View style={styles.body}>
+      <FlatList data={result?.data ?? []} keyExtractor={item => String(item.id)} contentContainerStyle={[styles.content, { paddingLeft: insets.left + 18, paddingRight: insets.right + 18, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled"
+        refreshing={loading} onRefresh={() => setRevision(value => value + 1)}
+        ListHeaderComponent={<View style={styles.toolbar}>
+          {error ? <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>{button('Try again', () => setRevision(value => value + 1))}</View> : null}
+        </View>}
+        ListEmptyComponent={<View style={styles.empty}>{loading ? <><ActivityIndicator color={theme.main} /><Text style={styles.muted}>Loading activities…</Text></> : <Text style={styles.muted}>{error ? 'Activity logs unavailable.' : 'No activities match your filters.'}</Text>}</View>}
+        renderItem={({ item, index }) => {
+          const date = item.date || item.date_time.slice(0, 11);
+          const previous = result?.data[index - 1];
+          const beginsDay = !previous || (previous.date || previous.date_time.slice(0, 11)) !== date;
+          return <View>
+            {beginsDay && <View style={styles.dateHeading}><Text accessibilityRole="header" style={styles.dateLabel}>{date}</Text><View style={styles.dateRule} /></View>}
+            <View style={styles.historyItem}>
+              <View accessibilityLabel={`${item.module} module`} style={styles.moduleAvatar}><Text style={styles.moduleInitial}>{item.module.trim().charAt(0).toLocaleUpperCase() || '?'}</Text></View>
+              <View style={styles.record}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`View details: ${item.action}, ${item.module}`} onPress={() => router.push({ pathname: '/activity-log-details', params: { record: JSON.stringify(item), timezone: result?.timezone || choices.timezone } })} style={({ pressed }) => [styles.recordSummary, pressed && styles.disabled]}>
+                  <View style={styles.summaryCopy}>
+                    <Text numberOfLines={1} style={styles.action}>{item.action}</Text>
+                    <Text numberOfLines={1} style={styles.description}>{item.description}</Text>
+                  </View>
+                  <View style={styles.expandButton}><SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={23} tintColor="#647681" /></View>
+                </Pressable>
 
+              </View>
             </View>
-          </View>
-        </View>;
-      }}
-      ListFooterComponent={result ? <View style={styles.footer}><Text style={styles.muted}>Showing {total ? (page - 1) * length + 1 : 0}–{Math.min(page * length, total)} of {total} entries{result.recordsTotal !== total ? ` (filtered from ${result.recordsTotal})` : ''}</Text><View style={styles.controls}>{button('Previous', () => setPage(value => value - 1), loading || page <= 1)}<Text style={styles.page}>Page {page} of {lastPage}</Text>{button('Next', () => setPage(value => value + 1), loading || page >= lastPage)}</View></View> : undefined} />
+          </View>;
+        }}
+        ListFooterComponent={result ? <View style={styles.footer}><Text style={styles.muted}>Showing {total ? (page - 1) * length + 1 : 0}–{Math.min(page * length, total)} of {total} entries{result.recordsTotal !== total ? ` (filtered from ${result.recordsTotal})` : ''}</Text><View style={styles.controls}>{button('Previous', () => setPage(value => value - 1), loading || page <= 1)}<Text style={styles.page}>Page {page} of {lastPage}</Text>{button('Next', () => setPage(value => value + 1), loading || page >= lastPage)}</View></View> : undefined} />
+    </View>
     <Modal visible={showFilters || selection !== null} transparent animationType="fade" onRequestClose={() => selection ? setSelection(null) : setShowFilters(false)}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={[styles.scrim, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
         <View accessibilityViewIsModal style={styles.dialog}>
@@ -141,9 +143,10 @@ export default function ActivityLogScreen() {
 }
 
 const createStyles = (theme: AppColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fafafd' }, header: { backgroundColor: '#fafafd', flexDirection: 'row', alignItems: 'center', paddingBottom: 10, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e0e4e8' }, back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, title: { flex: 1, color: '#202c34', fontSize: 24, fontWeight: '500' },
-  content: { paddingTop: 4, flexGrow: 1 }, toolbar: { gap: 12, paddingBottom: 6 }, searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, flex: { flex: 1 }, input: { minHeight: 48, borderWidth: 1, borderColor: '#cddde1', borderRadius: 10, backgroundColor: '#fff', paddingHorizontal: 12, color: '#14222c', fontSize: 15 }, controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, button: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: theme.focus ?? '#e4f4f4', borderRadius: 10, justifyContent: 'center' }, buttonText: { color: theme.buttonText ?? '#007b80', fontSize: 14, fontWeight: '600' }, disabled: { opacity: 0.45 }, filterCard: { padding: 16, gap: 14, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e7edef' }, field: { gap: 6 }, label: { color: '#263d49', fontSize: 14, fontWeight: '600' }, error: { color: '#b63b35', fontSize: 14, lineHeight: 21 }, notice: { gap: 8 }, muted: { color: '#647681', fontSize: 13, lineHeight: 20 }, empty: { alignItems: 'center', paddingVertical: 40, gap: 12 },
-  filterDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 4, backgroundColor: theme.main },
+  screen: { flex: 1, backgroundColor: theme.main }, header: { backgroundColor: theme.main, flexDirection: 'row', alignItems: 'center', paddingBottom: 31, gap: 6 }, back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, title: { flex: 1, color: theme.onMain, fontSize: 23, fontWeight: '500' },
+  body: { flex: 1, marginTop: -15, borderTopLeftRadius: 29, borderTopRightRadius: 29, backgroundColor: '#fff', overflow: 'hidden' },
+  content: { paddingTop: 14, flexGrow: 1 }, toolbar: { gap: 12, paddingBottom: 6 }, searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, flex: { flex: 1 }, input: { minHeight: 48, borderWidth: 1, borderColor: '#cddde1', borderRadius: 10, backgroundColor: '#fff', paddingHorizontal: 12, color: '#14222c', fontSize: 15 }, controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, button: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: theme.focus ?? '#e4f4f4', borderRadius: 10, justifyContent: 'center' }, buttonText: { color: theme.buttonText ?? '#007b80', fontSize: 14, fontWeight: '600' }, disabled: { opacity: 0.45 }, filterCard: { padding: 16, gap: 14, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: '#e7edef' }, field: { gap: 6 }, label: { color: '#263d49', fontSize: 14, fontWeight: '600' }, error: { color: '#b63b35', fontSize: 14, lineHeight: 21 }, notice: { gap: 8 }, muted: { color: '#647681', fontSize: 13, lineHeight: 20 }, empty: { alignItems: 'center', paddingVertical: 40, gap: 12 },
+  filterDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 4, backgroundColor: theme.onMain },
   dateHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 22, paddingBottom: 12 },
   dateLabel: { color: '#58646d', fontSize: 14, fontWeight: '500' },
   dateRule: { flex: 1 },
