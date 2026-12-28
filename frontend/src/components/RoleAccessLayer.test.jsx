@@ -126,7 +126,7 @@ test('assigns a saved role to an existing user', async () => {
           ],
           last_page: 1,
         }
-      : roleData,
+      : { ...roleData, roles: [...roleData.roles, { id: 99, name: 'super_admin', active: true }] },
   );
   render(
     <MemoryRouter>
@@ -134,6 +134,7 @@ test('assigns a saved role to an existing user', async () => {
     </MemoryRouter>,
   );
   await screen.findByText('test@example.test');
+  expect(screen.queryByRole('option', { name: 'Super Admin' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Role for test@example.test'), {
     target: { value: 'manager' },
   });

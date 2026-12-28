@@ -15,7 +15,7 @@ const columns = [
   { label: 'Action', width: 100, align: 'center' },
 ];
 const catalogTargets = { Packages: 'packages', Products: 'products' };
-const targets = ['Packages', 'Products', 'Add-on Services'];
+const targets = ['Packages', 'Products'];
 export default function PromotionPage() {
   const [items, setItems] = useState([]);
   const [listError, setListError] = useState('');
@@ -152,7 +152,7 @@ export default function PromotionPage() {
             {catalog?.loading || !catalog ? <p role="status">Loading {resource}…</p> : catalog.error ? <div role="alert">{catalog.error} <button type="button" className="btn btn-sm btn-secondary" onClick={() => setCatalogRefresh((value) => value + 1)}>Try again</button></div> : catalog.items.length ? <div className="promotion-catalog">{catalog.items.map((item) => <label key={item.id}><input type="checkbox" checked={editor[key].includes(String(item.id))} onChange={(event) => toggleItem(key, String(item.id), event.target.checked)} />{item.name}</label>)}</div> : <p>No {resource} available.</p>}
           </fieldset>;
         })}
-        <p className="text-sm">Select the packages or products that this code can discount. Add-on Services includes selected package add-ons. Customers enter the code in the cart; only eligible items are discounted. Fixed amounts apply once across eligible items. Valid dates include the end date (India time).</p>
+        <p className="text-sm">Select the packages or products that this code can discount. Customers enter the code in the cart; only eligible items are discounted. Fixed amounts apply once across eligible items. Valid dates include the end date (India time).</p>
         <label className="promotion-active"><input type="checkbox" name="active" defaultChecked={editor.active ?? true} />Active</label>
         </fieldset>
       </Modal.Body><Modal.Footer><button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setEditor(null)}>Close</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save Promotion'}</button></Modal.Footer></form>}

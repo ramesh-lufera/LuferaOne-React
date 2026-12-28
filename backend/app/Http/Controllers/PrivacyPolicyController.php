@@ -12,7 +12,7 @@ class PrivacyPolicyController extends Controller
 {
     public function show(): JsonResponse
     {
-        return response()->json(['policy' => PrivacyPolicy::findOrFail(1)])->header('Cache-Control', 'no-store');
+        return response()->json(['policy' => PrivacyPolicy::find(1) ?? new PrivacyPolicy(['content' => ''])])->header('Cache-Control', 'no-store');
     }
 
     public function update(Request $request, PrivacyPolicySanitizer $sanitizer): JsonResponse
@@ -22,8 +22,10 @@ class PrivacyPolicyController extends Controller
         if (trim(str_replace("\xc2\xa0", ' ', html_entity_decode(strip_tags($content)))) === '') {
             throw ValidationException::withMessages(['content' => 'Please enter Privacy Policy content.']);
         }
-        $policy = PrivacyPolicy::findOrFail(1);
-        $policy->update(['content' => $content]);
+        $policy = PrivacyPolicy::find(1) ?? new PrivacyPolicy;
+        $policy->id = 1;
+        $policy->content = $content;
+        $policy->save();
 
         return response()->json(['policy' => $policy, 'message' => 'Privacy Policy saved successfully.'])->header('Cache-Control', 'no-store');
     }

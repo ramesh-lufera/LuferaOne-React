@@ -34,6 +34,11 @@ class BankDetailsController extends Controller
             'version' => ['required', 'integer', 'min:0'],
         ]);
         $details = DB::transaction(function () use ($request, $values): array {
+            DB::table('bank_details')->insertOrIgnore([
+                'id' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
             $current = DB::table('bank_details')->where('id', 1)->lockForUpdate()->firstOrFail();
             abort_unless((int) $current->version === (int) $values['version'], 409, 'Bank details changed while you were editing. Reload the saved details and try again.');
             DB::table('bank_details')->where('id', 1)->update([
@@ -55,13 +60,13 @@ class BankDetailsController extends Controller
     /** @return array<string, int|string> */
     private function details(): array
     {
-        $record = DB::table('bank_details')->where('id', 1)->firstOrFail();
+        $record = DB::table('bank_details')->where('id', 1)->first();
 
         return [
-            'bank_name' => $record->bank_name, 'account_name' => $record->account_name,
-            'account_number' => $record->account_number, 'branch' => $record->branch,
-            'ifsc_code' => $record->ifsc_code, 'micr' => $record->micr,
-            'swift_code' => $record->swift_code, 'version' => (int) $record->version,
+            'bank_name' => $record?->bank_name ?? '', 'account_name' => $record?->account_name ?? '',
+            'account_number' => $record?->account_number ?? '', 'branch' => $record?->branch ?? '',
+            'ifsc_code' => $record?->ifsc_code ?? '', 'micr' => $record?->micr ?? '',
+            'swift_code' => $record?->swift_code ?? '', 'version' => (int) ($record?->version ?? 0),
         ];
     }
 }

@@ -54,4 +54,21 @@ class BackupTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
         $this->postJson('/api/backup/export')->assertUnprocessable()->assertJsonPath('message', 'SQL export requires a file-backed SQLite database.');
     }
+
+    public function test_backup_rate_limit_is_independent_of_other_api_requests(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $this->getJson('/api/subscriptions?status=active')->assertOk();
+        }
+
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $this->postJson('/api/backup/export')->assertUnprocessable()
+                ->assertJsonPath('message', 'SQL export requires a file-backed SQLite database.');
+        }
+
+        $this->postJson('/api/backup/export')->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->getJson('/api/subscriptions?status=active')->assertOk();
+    }
 }

@@ -157,4 +157,21 @@ class RoleAccessTest extends TestCase
             ->assertJsonCount(1, 'data')->assertJsonPath('total', 11)->assertJsonPath('from', 11)->assertJsonPath('per_page', 10);
         $this->getJson('/api/role-users?per_page=500')->assertUnprocessable()->assertJsonValidationErrors('per_page');
     }
+
+    public function test_assign_role_list_excludes_super_admin_users_for_all_actors(): void
+    {
+        $admin = $this->admin();
+        $super = User::factory()->create(['role' => 'super_admin', 'name' => 'Hidden Super Admin']);
+        $user = User::factory()->create(['name' => 'Visible User']);
+
+        foreach ([$admin, $super] as $actor) {
+            $this->actingAs($actor, 'sanctum');
+            $this->getJson('/api/role-users')->assertOk()
+                ->assertJsonPath('total', 2)
+                ->assertJsonMissing(['id' => $super->id])
+                ->assertJsonFragment(['id' => $user->id]);
+            $this->getJson('/api/role-users?search=Hidden')->assertOk()
+                ->assertJsonCount(0, 'data')->assertJsonPath('total', 0);
+        }
+    }
 }

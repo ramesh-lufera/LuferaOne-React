@@ -13,8 +13,11 @@ class TermsConditionTest extends TestCase
 
     public function test_public_read_and_authorized_create_reload_update_keep_one_record(): void
     {
+        DB::table('terms_conditions')->delete();
         $this->getJson('/api/terms-conditions')->assertOk()->assertJsonPath('policy.content', '');
+        $this->assertDatabaseCount('terms_conditions', 0);
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->getJson('/api/settings/terms-conditions')->assertOk()->assertJsonPath('policy.content', '');
         $html = '<h2>Your terms</h2><p><strong>Bold</strong> <em>Italic</em> <u>Underline</u></p><ul><li>Bullet</li></ul><ol><li>Number</li></ol><p><a href="https://example.com">Contact</a></p>';
         $this->postJson('/api/settings/terms-conditions', ['content' => $html])->assertOk();
         $saved = $this->getJson('/api/settings/terms-conditions')->assertOk()->json('policy.content');

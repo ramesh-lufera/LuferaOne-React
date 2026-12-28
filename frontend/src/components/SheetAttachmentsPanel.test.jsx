@@ -49,3 +49,29 @@ test('loads protected image previews and releases the object URL on close', asyn
   unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
 });
+
+test('opens a readable PDF without automatically downloading', async () => {
+  URL.createObjectURL = jest.fn(() => 'blob:document');
+  URL.revokeObjectURL = jest.fn();
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  api.mockResolvedValueOnce({ attachments: [attachment] }).mockResolvedValue(new Blob(['pdf']));
+  const { unmount } = render(<SheetAttachmentsPanel sheetId="7" rowId="task-a" rowNumber={2} onClose={jest.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open report.pdf' }));
+  await waitFor(() => expect(document.querySelector('iframe[title="report.pdf"]')).toHaveAttribute('src', 'blob:document'));
+  expect(URL.createObjectURL.mock.calls[0][0].type).toBe('application/pdf');
+  expect(click).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Download', exact: true }));
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  unmount();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:document');
+  click.mockRestore();
+});
+
+test('shows a download option for unsupported previews', async () => {
+  api.mockResolvedValueOnce({ attachments: [{ ...attachment, name: 'archive.zip', mime_type: 'application/zip' }] });
+  render(<SheetAttachmentsPanel sheetId="7" rowId="task-a" rowNumber={2} onClose={jest.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open archive.zip' }));
+  expect(await screen.findByText(/Preview is not available for this file type/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Download', exact: true })).toBeEnabled();
+  expect(api).toHaveBeenCalledTimes(1);
+});
