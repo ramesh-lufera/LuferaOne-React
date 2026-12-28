@@ -43,8 +43,9 @@ function mockPersistence(catalog = () => Promise.reject(new Error('Unable to loa
 }
 
 test('places type before discount, limits percentages and requires strictly increasing dates', async () => {
-  mockPersistence();
+  mockPersistence(() => Promise.resolve({ data: [{ id: 2, name: 'Premium package' }], last_page: 1 }));
   await openForm();
+  expect(screen.queryByLabelText('Add-on Services')).not.toBeInTheDocument();
   expect(screen.getByLabelText('Type').compareDocumentPosition(screen.getByLabelText('Discount')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByLabelText('Discount')).toHaveAttribute('max', '100');
   fireEvent.change(screen.getByLabelText('Discount'), { target: { value: '101' } });
@@ -52,7 +53,8 @@ test('places type before discount, limits percentages and requires strictly incr
   expect(screen.getByRole('alert')).toHaveTextContent('up to 100');
   fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'Fixed Amount' } });
   expect(screen.getByLabelText('Discount')).not.toHaveAttribute('max');
-  fireEvent.click(screen.getByLabelText('Add-on Services'));
+  fireEvent.click(screen.getByLabelText('Packages'));
+  fireEvent.click(await screen.findByLabelText('Premium package'));
   for (const end of ['2026-06-01', '2026-05-31']) {
     fireEvent.change(screen.getByLabelText('End Date'), { target: { value: end } });
     save();

@@ -73,6 +73,7 @@ class RoleController extends Controller
         ]);
         $search = $data['search'] ?? '';
         $users = User::query()->select('id', 'user_code', 'name', 'email', 'role')
+            ->where('role', '!=', 'super_admin')
             ->where(function ($query) use ($search): void {
                 $query->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%')->orWhere('user_code', 'like', '%'.$search.'%');
             })->orderBy('name')->orderBy('id')->paginate($data['per_page'] ?? 20);

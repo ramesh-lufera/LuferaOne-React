@@ -38,6 +38,30 @@ class BankDetailsTest extends TestCase
         $this->assertDatabaseCount('bank_details', 1);
     }
 
+    public function test_missing_details_load_as_empty_and_can_be_created_then_updated(): void
+    {
+        DB::table('bank_details')->delete();
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+
+        $this->getJson('/api/bank-details')->assertOk()
+            ->assertJsonPath('bank_details.bank_name', '')
+            ->assertJsonPath('bank_details.version', 0);
+        $this->getJson('/api/checkout/bank-details')->assertOk()
+            ->assertJsonPath('bank_details.account_number', '')
+            ->assertJsonMissingPath('bank_details.version');
+        $this->assertDatabaseCount('bank_details', 0);
+
+        $this->putJson('/api/bank-details', $this->payload())->assertOk()
+            ->assertJsonPath('bank_details.account_number', '00123456789')
+            ->assertJsonPath('bank_details.version', 1);
+        $this->putJson('/api/bank-details', array_replace($this->payload(), ['branch' => 'City', 'version' => 1]))
+            ->assertOk()->assertJsonPath('bank_details.branch', 'City')
+            ->assertJsonPath('bank_details.version', 2);
+        $this->putJson('/api/bank-details', $this->payload())->assertConflict();
+        $this->assertDatabaseCount('bank_details', 1);
+        $this->assertDatabaseHas('bank_details', ['id' => 1, 'branch' => 'City']);
+    }
+
     public function test_invalid_codes_are_rejected_and_optional_codes_can_be_cleared(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');

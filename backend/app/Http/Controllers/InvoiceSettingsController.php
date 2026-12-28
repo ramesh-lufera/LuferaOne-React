@@ -15,12 +15,20 @@ class InvoiceSettingsController extends Controller
 {
     public function show(InvoiceNumbering $numbering): JsonResponse
     {
-        return response()->json(['settings' => $this->data(DB::table('invoice_settings')->where('id', 1)->firstOrFail(), $numbering)]);
+        $settings = DB::table('invoice_settings')->where('id', 1)->first() ?? (object) [
+            'prefix' => 'INV-', 'next_number' => 1, 'series_width' => 4,
+            'suffix' => '', 'version' => 0, 'logo_path' => null,
+        ];
+
+        return response()->json(['settings' => $this->data($settings, $numbering)]);
     }
 
     public function update(SaveInvoiceSettingsRequest $request, InvoiceNumbering $numbering): JsonResponse
     {
         $settings = DB::transaction(function () use ($request, $numbering): object {
+            DB::table('invoice_settings')->insertOrIgnore([
+                'id' => 1, 'created_at' => now(), 'updated_at' => now(),
+            ]);
             $settings = DB::table('invoice_settings')->where('id', 1)->lockForUpdate()->firstOrFail();
             abort_unless((int) $settings->version === $request->integer('version'), 409, 'Invoice settings changed while you were editing. Reload the saved settings and try again.');
             $previousLogo = $settings->logo_path;

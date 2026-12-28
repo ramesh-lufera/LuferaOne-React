@@ -12,7 +12,7 @@ class TermsConditionController extends Controller
 {
     public function show(): JsonResponse
     {
-        return response()->json(['policy' => TermsCondition::findOrFail(1)])->header('Cache-Control', 'no-store');
+        return response()->json(['policy' => TermsCondition::find(1) ?? new TermsCondition(['content' => ''])])->header('Cache-Control', 'no-store');
     }
 
     public function update(Request $request, PrivacyPolicySanitizer $sanitizer): JsonResponse
@@ -22,8 +22,10 @@ class TermsConditionController extends Controller
         if (trim(str_replace("\xc2\xa0", ' ', html_entity_decode(strip_tags($content)))) === '') {
             throw ValidationException::withMessages(['content' => 'Please enter Terms and Conditions content.']);
         }
-        $policy = TermsCondition::findOrFail(1);
-        $policy->update(['content' => $content]);
+        $policy = TermsCondition::find(1) ?? new TermsCondition;
+        $policy->id = 1;
+        $policy->content = $content;
+        $policy->save();
 
         return response()->json(['policy' => $policy, 'message' => 'Terms and Conditions saved successfully.'])->header('Cache-Control', 'no-store');
     }

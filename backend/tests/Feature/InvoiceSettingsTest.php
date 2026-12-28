@@ -65,6 +65,30 @@ class InvoiceSettingsTest extends TestCase
         $this->assertDatabaseCount('invoices', 2);
     }
 
+    public function test_missing_settings_can_be_loaded_created_and_updated(): void
+    {
+        DB::table('invoice_settings')->delete();
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+
+        $this->getJson('/api/invoice-settings')->assertOk()
+            ->assertJsonPath('settings.series', '0001')
+            ->assertJsonPath('settings.version', 0)
+            ->assertJsonPath('settings.logo_url', null);
+        $this->assertDatabaseCount('invoice_settings', 0);
+
+        $initial = $this->settings();
+        $this->putJson('/api/invoice-settings', $initial)->assertOk()
+            ->assertJsonPath('settings.next_invoice_number', 'INV-0001-2026')
+            ->assertJsonPath('settings.version', 1);
+        $this->putJson('/api/invoice-settings', $this->settings(['prefix' => 'BILL-', 'series' => '0050']))->assertOk()
+            ->assertJsonPath('settings.next_invoice_number', 'BILL-0050-2026')
+            ->assertJsonPath('settings.version', 2);
+        $this->putJson('/api/invoice-settings', $initial)->assertConflict();
+        $this->assertDatabaseCount('invoice_settings', 1);
+        $this->postJson('/api/invoices', $this->invoice())->assertCreated()
+            ->assertJsonPath('invoice.invoice_number', 'BILL-0050-2026');
+    }
+
     public function test_saved_settings_reload_and_series_preserves_zeros_and_expands_on_rollover(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');

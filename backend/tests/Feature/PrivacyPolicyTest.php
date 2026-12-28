@@ -13,8 +13,11 @@ class PrivacyPolicyTest extends TestCase
 
     public function test_public_read_and_authorized_create_reload_update_keep_one_record(): void
     {
+        DB::table('privacy_policies')->delete();
         $this->getJson('/api/privacy-policy')->assertOk()->assertJsonPath('policy.content', '');
+        $this->assertDatabaseCount('privacy_policies', 0);
         $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $this->getJson('/api/settings/privacy-policy')->assertOk()->assertJsonPath('policy.content', '');
         $html = '<h2>Your privacy</h2><p><strong>Bold</strong> <em>Italic</em> <u>Underline</u></p><ul><li>Bullet</li></ul><ol><li>Number</li></ol><p><a href="https://example.com">Contact</a></p>';
         $this->postJson('/api/settings/privacy-policy', ['content' => $html])->assertOk();
         $saved = $this->getJson('/api/settings/privacy-policy')->assertOk()->json('policy.content');

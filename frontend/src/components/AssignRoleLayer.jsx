@@ -173,7 +173,7 @@ export default function AssignRoleLayer() {
                         (user.role === 'super_admin' &&
                           actor?.role !== 'super_admin')
                       }
-                      value={choices[user.id] ?? user.role}
+                      value={choices[user.id] ?? (user.role === 'super_admin' ? '' : user.role)}
                       onChange={(event) =>
                         setChoices({
                           ...choices,
@@ -181,7 +181,9 @@ export default function AssignRoleLayer() {
                         })
                       }
                     >
-                      {!roles.some(
+                      {user.role === 'super_admin' ? (
+                        <option value="" disabled>Select a role</option>
+                      ) : !roles.some(
                         (role) => role.name === user.role && role.active,
                       ) && (
                         <option value={user.role} disabled>
@@ -189,15 +191,11 @@ export default function AssignRoleLayer() {
                         </option>
                       )}
                       {roles
-                        .filter((role) => role.active)
+                        .filter((role) => role.active && role.name !== 'super_admin')
                         .map((role) => (
                           <option
                             key={role.id}
                             value={role.name}
-                            disabled={
-                              role.name === 'super_admin' &&
-                              actor?.role !== 'super_admin'
-                            }
                           >
                             {roleLabel(role.name)}
                           </option>

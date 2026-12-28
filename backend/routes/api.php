@@ -341,7 +341,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->prefix('subscriptions')->
 });
 
 Route::post('/backup/export', [BackupController::class, 'export'])
-    ->middleware(['auth:sanctum', EnsureModuleAccess::class.':backup', 'throttle:3,1']);
+    ->middleware(['auth:sanctum', EnsureModuleAccess::class.':backup', 'throttle:3,1,backup-export']);
 
 Route::middleware(['auth:sanctum', EnsureModuleAccess::class.':bank-details'])->group(function () {
     Route::get('/bank-details', [BankDetailsController::class, 'show']);
