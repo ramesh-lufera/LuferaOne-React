@@ -107,3 +107,13 @@ test('printing renders only the selected row for the browser print dialog', asyn
     await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1));
   } finally { window.print = originalPrint; }
 });
+
+
+test('allows adding and inserting rows after importing more than 200 rows', async () => {
+  await show(Array.from({ length: 201 }, (_, index) => [{ value: '', rowId: `row-${index}` }, { value: `Row ${index + 1}` }]));
+  expect(screen.getByRole('button', { name: '+ Add Row' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Row' }));
+  expect(screen.getByLabelText('Column Field 1 row 202')).toHaveValue('');
+  await action(1, 'Insert Above');
+  expect(screen.getByLabelText('Column Field 1 row 203')).toHaveValue('');
+}, 15000);

@@ -27,9 +27,36 @@ class SheetTest extends TestCase
         $this->assertNull($existing->fresh()->content);
         $this->putJson('/api/sheets/'.$id, ['version' => 0, 'content' => $content])->assertOk()->assertJsonPath('sheet.content.headers.1', 'Client');
         $this->postJson('/api/sheets/import', ['name' => '   ', 'content' => $content])->assertUnprocessable();
-        $content['rows'] = array_fill(0, 201, $content['rows'][0]);
-        $this->postJson('/api/sheets/import', ['name' => 'Too large', 'content' => $content])->assertUnprocessable();
         $this->assertDatabaseCount('sheets', 2);
+    }
+
+    public function test_long_imported_cell_values_can_be_saved_and_reloaded(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $value = str_repeat("Long notes\n", 2500).'End';
+        $content = ['headers' => ['Tasks', 'Notes'], 'rows' => [[['value' => '', 'rowId' => 'long-notes'], ['value' => $value]]]];
+        $id = $this->postJson('/api/sheets/import', ['name' => 'Long notes', 'content' => $content])
+            ->assertCreated()->assertJsonPath('sheet.content.rows.0.1.value', $value)->json('sheet.id');
+        $content['rows'][0][1]['value'] .= 'Edited';
+        $this->putJson('/api/sheets/'.$id, ['version' => 0, 'content' => $content])->assertOk();
+        $this->getJson('/api/sheets/'.$id)->assertOk()->assertJsonPath('sheet.content.rows.0.1.value', $value.'Edited');
+        $existing = Sheet::factory()->create();
+        $this->putJson('/api/sheets/'.$existing->id, ['version' => 0, 'content' => $content])->assertOk();
+        $this->getJson('/api/sheets/'.$existing->id)->assertOk()->assertJsonPath('sheet.content.rows.0.1.value', $value.'Edited');
+    }
+
+    public function test_large_imports_can_be_created_replaced_edited_and_reloaded(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']), 'sanctum');
+        $rows = array_map(fn (int $index): array => [['value' => '', 'rowId' => 'row-'.$index], ['value' => 'Row '.$index]], range(1, 500));
+        $content = ['headers' => ['Tasks', 'Name'], 'columnSettings' => [[], ['type' => 'text']], 'rows' => $rows];
+        $id = $this->postJson('/api/sheets/import', ['name' => 'Large import', 'content' => $content])
+            ->assertCreated()->assertJsonCount(500, 'sheet.content.rows')->json('sheet.id');
+        $content['rows'][499][1]['value'] = 'Updated last row';
+        $this->putJson('/api/sheets/'.$id, ['version' => 0, 'content' => $content])->assertOk()->assertJsonCount(500, 'sheet.content.rows');
+        $this->getJson('/api/sheets/'.$id)->assertOk()->assertJsonPath('sheet.content.rows.499.1.value', 'Updated last row');
+        $existing = Sheet::factory()->create();
+        $this->putJson('/api/sheets/'.$existing->id, ['version' => 0, 'content' => $content])->assertOk()->assertJsonCount(500, 'sheet.content.rows');
     }
 
     public function test_row_locks_and_reminders_persist_and_locked_rows_require_unlocking_before_edit_or_delete(): void

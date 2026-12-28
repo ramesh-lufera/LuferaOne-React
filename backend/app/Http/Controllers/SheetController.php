@@ -80,7 +80,7 @@ class SheetController extends Controller
     {
         return [
             'content' => ['required', 'array:rows,headers,columnWidths,columnSettings'],
-            'content.rows' => ['required', 'array', 'list', 'min:1', 'max:200'],
+            'content.rows' => ['required', 'array', 'list', 'min:1'],
             'content.rows.*' => ['required', 'array', 'list', 'min:1', 'max:'.$maxColumns],
             'content.rows.*.*' => ['required', 'array:value,bold,italic,underline,strikethrough,fontFamily,fontSize,color,backgroundColor,textAlign,rowId,locked,reminderAt,reminderNote,reminderEmail,reminderTimezone,attachmentId'],
             'content.rows.*.0.rowId' => ['sometimes', 'required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_-]+$/', 'distinct'],
@@ -89,7 +89,7 @@ class SheetController extends Controller
             'content.rows.*.0.reminderTimezone' => ['sometimes', 'nullable', 'timezone:ALL_WITH_BC'],
             'content.rows.*.0.reminderEmail' => ['sometimes', 'nullable', 'email', 'max:254'],
             'content.rows.*.0.reminderNote' => ['sometimes', 'nullable', 'string', 'max:1000'],
-            'content.rows.*.*.value' => ['present', 'nullable', 'string', 'max:2000'],
+            'content.rows.*.*.value' => ['present', 'nullable', 'string'],
             'content.rows.*.*.attachmentId' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'content.rows.*.*.bold' => ['sometimes', 'boolean'],
             'content.rows.*.*.italic' => ['sometimes', 'boolean'],
@@ -114,6 +114,55 @@ class SheetController extends Controller
         ];
     }
 
+    private function commentRules(): array
+    {
+        return [
+            'comments' => ['sometimes', 'array', 'list'],
+            'comments.*' => ['required', 'array:source_id,parent_source_id,row_id,body,created_at'],
+            'comments.*.source_id' => ['required', 'string', 'max:100', 'distinct:strict'],
+            'comments.*.parent_source_id' => ['present', 'nullable', 'string', 'max:100'],
+            'comments.*.row_id' => ['required', 'string', 'max:100'],
+            'comments.*.body' => ['required', 'string', 'max:5000'],
+            'comments.*.created_at' => ['required', 'date'],
+        ];
+    }
+
+    private function restoreComments(Sheet $sheet, array $comments): void
+    {
+        $sources = collect($comments)->keyBy('source_id');
+        foreach ($comments as $comment) {
+            abort_if($sheet->taskRowIndex($comment['row_id']) === null, 422, 'An imported comment refers to a missing row.');
+            $seen = [$comment['source_id'] => true];
+            $parent = $comment['parent_source_id'];
+            while ($parent !== null) {
+                abort_if(isset($seen[$parent]), 422, 'Imported comments contain a circular reply relationship.');
+                $ancestor = $sources->get($parent);
+                abort_unless($ancestor && $ancestor['row_id'] === $comment['row_id'], 422, 'An imported reply has a missing parent or belongs to a different row.');
+                $seen[$parent] = true;
+                $parent = $ancestor['parent_source_id'];
+            }
+        }
+        $records = [];
+        foreach ($comments as $comment) {
+            $record = new SheetComment([
+                'sheet_id' => $sheet->id, 'row_id' => $comment['row_id'],
+                'body' => $comment['body'], 'user_id' => null,
+            ]);
+            $record->created_at = CarbonImmutable::parse($comment['created_at']);
+            $record->updated_at = $record->created_at;
+            $record->save();
+            $records[$comment['source_id']] = $record;
+        }
+        foreach ($comments as $comment) {
+            if ($comment['parent_source_id'] !== null) {
+                $record = $records[$comment['source_id']];
+                $record->timestamps = false;
+                $record->parent_id = $records[$comment['parent_source_id']]->id;
+                $record->save();
+            }
+        }
+    }
+
     public function import(Request $request): JsonResponse
     {
         if (is_string($request->input('name'))) {
@@ -122,12 +171,16 @@ class SheetController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             ...$this->contentRules(),
+            ...$this->commentRules(),
         ]);
         app(SheetColumnTypes::class)->validate($data['content']);
         $sheet = new Sheet(['name' => trim($data['name'])]);
         $sheet->content = $data['content'];
         $sheet->created_by = $request->user()->id;
-        $sheet->save();
+        DB::transaction(function () use ($sheet, $data): void {
+            $sheet->save();
+            $this->restoreComments($sheet, $data['comments'] ?? []);
+        });
         $request->attributes->set('activity_entity_id', $sheet->id);
 
         return response()->json(['sheet' => $sheet->only(['id', 'name', 'content', 'version']), 'message' => 'Sheet imported successfully.'], 201);
@@ -138,6 +191,7 @@ class SheetController extends Controller
         $data = $request->validate([
             'version' => ['required', 'integer', 'min:0'],
             ...$this->contentRules(max(51, count($sheet->content['headers'] ?? []))),
+            ...$this->commentRules(),
         ]);
         abort_unless($sheet->version === $data['version'], 409, 'This sheet changed in another session. Reload before saving again.');
         $incomingRows = collect($data['content']['rows'])->keyBy(fn (array $cells, int $index): string => $cells[0]['rowId'] ?? 'legacy-'.$sheet->id.'-'.$index);
@@ -211,6 +265,7 @@ class SheetController extends Controller
                 'content' => json_encode($data['content']), 'version' => $data['version'] + 1, 'updated_at' => now(),
             ]);
             abort_unless($updated, 409, 'This sheet changed in another session. Reload before saving again.');
+            $this->restoreComments($sheet->fresh(), $data['comments'] ?? []);
             $schedules->sync($sheet->fresh(), $request->user()->id);
             foreach ($emailRows as $index => $cells) {
                 if (! $reminderEmail->send($sheet, $cells, $index + 1, $request->header('Origin'))) {
@@ -223,6 +278,9 @@ class SheetController extends Controller
         });
         $request->attributes->set('activity_entity_id', $sheet->id);
 
-        return response()->json(['sheet' => $sheet->fresh()->only(['id', 'name', 'content', 'version', 'updated_at']), 'message' => 'Sheet saved successfully.']);
+        return response()->json(['sheet' => $sheet->fresh()->only(['id', 'name', 'content', 'version', 'updated_at']), 'row_activity' => [
+            'comments' => SheetComment::where('sheet_id', $sheet->id)->selectRaw('row_id, COUNT(*) as total')->groupBy('row_id')->pluck('total', 'row_id'),
+            'attachments' => SheetAttachment::where('sheet_id', $sheet->id)->selectRaw('row_id, COUNT(*) as total')->groupBy('row_id')->pluck('total', 'row_id'),
+        ], 'message' => 'Sheet saved successfully.']);
     }
 }

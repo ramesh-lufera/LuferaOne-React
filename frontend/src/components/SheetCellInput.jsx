@@ -33,5 +33,5 @@ export default function SheetCellInput({ cell, settings = {}, label, disabled, s
       {downloadError && <span role="alert">{downloadError}</span>}
     </div>;
   }
-  return <input {...shared} type={{ number: 'number', email: 'email', phone: 'tel', date: 'date', datetime: 'datetime-local' }[type] || 'text'} step={type === 'number' ? 'any' : undefined} maxLength={type === 'phone' ? 30 : type === 'email' ? 254 : 2000} value={cell.value || ''} onChange={(event) => onChange(event.target.value)} />;
+  return <input {...shared} type={{ number: 'number', email: 'email', phone: 'tel', date: 'date', datetime: 'datetime-local' }[type] || 'text'} step={type === 'number' ? 'any' : undefined} maxLength={type === 'phone' ? 30 : type === 'email' ? 254 : undefined} value={cell.value || ''} onChange={(event) => onChange(event.target.value)} />;
 }
